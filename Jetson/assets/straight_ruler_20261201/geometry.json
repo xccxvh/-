@@ -1,0 +1,487 @@
+{
+  "camera": {
+    "device": "/dev/video0",
+    "width": 1280,
+    "height": 720,
+    "fps": 30,
+    "fourcc": "MJPG",
+    "buffer_size": 8
+  },
+  "rail": {
+    "strip_geometry": {
+      "rows": [
+        360,
+        615
+      ],
+      "white_level": 150,
+      "white_fraction": 0.7
+    },
+    "upper_reference": {
+      "enabled": true,
+      "image": "assets/straight_ruler_20261201/reference.png",
+      "sha256": "77f48203ec8070f714a613b8ab5142acc049af3828cfe78f94c93b09a78b6978",
+      "upper_edge_points": [
+        [
+          258,
+          484
+        ],
+        [
+          274,
+          486
+        ],
+        [
+          290,
+          487
+        ],
+        [
+          306,
+          488
+        ],
+        [
+          322,
+          488
+        ],
+        [
+          338,
+          489
+        ],
+        [
+          354,
+          489
+        ],
+        [
+          370,
+          489
+        ],
+        [
+          386,
+          489
+        ],
+        [
+          402,
+          489
+        ],
+        [
+          418,
+          490
+        ],
+        [
+          434,
+          491
+        ],
+        [
+          450,
+          492
+        ],
+        [
+          466,
+          493
+        ],
+        [
+          482,
+          494
+        ],
+        [
+          498,
+          494
+        ],
+        [
+          514,
+          495
+        ],
+        [
+          530,
+          495
+        ],
+        [
+          546,
+          496
+        ],
+        [
+          562,
+          496
+        ],
+        [
+          578,
+          497
+        ],
+        [
+          594,
+          498
+        ],
+        [
+          610,
+          499
+        ],
+        [
+          626,
+          499
+        ],
+        [
+          642,
+          499
+        ],
+        [
+          658,
+          500
+        ],
+        [
+          674,
+          500
+        ],
+        [
+          690,
+          500
+        ],
+        [
+          706,
+          501
+        ],
+        [
+          722,
+          500
+        ],
+        [
+          738,
+          499
+        ],
+        [
+          754,
+          497
+        ],
+        [
+          770,
+          496
+        ],
+        [
+          786,
+          496
+        ],
+        [
+          802,
+          496
+        ],
+        [
+          818,
+          495
+        ],
+        [
+          834,
+          495
+        ],
+        [
+          850,
+          494
+        ],
+        [
+          866,
+          493
+        ],
+        [
+          882,
+          491
+        ],
+        [
+          898,
+          489
+        ],
+        [
+          914,
+          488
+        ],
+        [
+          930,
+          487
+        ],
+        [
+          946,
+          485
+        ],
+        [
+          962,
+          484
+        ],
+        [
+          978,
+          483
+        ],
+        [
+          994,
+          482
+        ],
+        [
+          1010,
+          482
+        ],
+        [
+          1026,
+          480
+        ],
+        [
+          1042,
+          479
+        ],
+        [
+          1058,
+          478
+        ],
+        [
+          1074,
+          477
+        ],
+        [
+          1075,
+          476
+        ]
+      ],
+      "image_context": {
+        "image_space": "raw_image",
+        "resolution": [
+          1280,
+          720
+        ],
+        "camera_id": "icspring-usb-camera",
+        "focus_id": "topview-focused-20261120",
+        "intrinsics_sha256": null
+      }
+    }
+  },
+  "ball": {
+    "use_color": true,
+    "use_geometry": true,
+    "blue_minus_red": 30,
+    "blue_min": 140,
+    "envelope_threshold": 100,
+    "band_above_ratio": 0.05,
+    "band_below_ratio": 0.012,
+    "dev_threshold_ratio": 0.008,
+    "min_width_ratio": 0.018,
+    "max_width_ratio": 0.075,
+    "min_height_ratio": 0.004,
+    "max_height_ratio": 0.035,
+    "min_aspect": 1.3,
+    "max_aspect": 8.0,
+    "min_area_ratio": 0.00015,
+    "typical_width_ratio": 0.038,
+    "typical_height_ratio": 0.018,
+    "color_only_scale": 0.5,
+    "x_margin": 0.12,
+    "mode": "topview_circle",
+    "relative_cap": {
+      "contrast_min": 18,
+      "min_width_px": 12,
+      "max_width_px": 65,
+      "max_height_px": 28,
+      "min_area_px": 40,
+      "rim_exclusion_px": 3
+    },
+    "motion_blur_recovery": true,
+    "straight_upper_rim": true
+  },
+  "tracking": {
+    "max_jump_ratio": 0.12,
+    "uncertain_frames": 4,
+    "lost_frames": 15,
+    "velocity_alpha": 0.5,
+    "confidence_threshold": 0.55,
+    "acquire_frames": 5,
+    "identity_check": true
+  },
+  "calibration": {
+    "file": null
+  },
+  "output": {
+    "logs_dir": "logs",
+    "recordings_dir": "recordings"
+  },
+  "ball_search": {
+    "enabled": true,
+    "target_min_cm": -5,
+    "target_max_cm": 5,
+    "recovery_margin_cm": 2,
+    "anchors": [
+      [
+        -7,
+        258
+      ],
+      [
+        -6,
+        307
+      ],
+      [
+        -5,
+        360
+      ],
+      [
+        -4,
+        416
+      ],
+      [
+        -3,
+        476
+      ],
+      [
+        -2,
+        538
+      ],
+      [
+        -1,
+        603
+      ],
+      [
+        0,
+        667
+      ],
+      [
+        1,
+        732
+      ],
+      [
+        2,
+        796
+      ],
+      [
+        3,
+        858
+      ],
+      [
+        4,
+        918
+      ],
+      [
+        5,
+        974
+      ],
+      [
+        6,
+        1027
+      ],
+      [
+        7,
+        1075
+      ]
+    ],
+    "purpose": "temporary_ruler_ROI_only_NOT_formal_cm_calibration"
+  },
+  "camera_geometry": {
+    "mode": "points",
+    "undistort_enabled": true,
+    "camera_id": "icspring-usb-camera",
+    "focus_id": "topview-focused-20261120",
+    "intrinsics_file": "assets/topview_20261120/camera_intrinsics.json",
+    "map_builder": "project_points",
+    "intrinsics_sha256": "89245c1b97980d92d0b940ad38ae20371196cf21f0fb6232479cd19ed7cb081b"
+  },
+  "rail_coordinates": {
+    "enabled": true,
+    "left_px": [
+      258,
+      484
+    ],
+    "origin_px": [
+      667,
+      500
+    ],
+    "right_px": [
+      1075,
+      476
+    ],
+    "calibration_file": "assets/straight_ruler_20261201/strip_cm.json"
+  },
+  "static_control_motion": true,
+  "ruler_display": {
+    "center_cm": 13,
+    "ticks": [
+      [
+        6,
+        258,
+        484,
+        511
+      ],
+      [
+        7,
+        307,
+        488,
+        513
+      ],
+      [
+        8,
+        360,
+        489,
+        517
+      ],
+      [
+        9,
+        416,
+        489,
+        521
+      ],
+      [
+        10,
+        476,
+        493,
+        524
+      ],
+      [
+        11,
+        538,
+        496,
+        526
+      ],
+      [
+        12,
+        603,
+        499,
+        527
+      ],
+      [
+        13,
+        667,
+        500,
+        527
+      ],
+      [
+        14,
+        732,
+        499,
+        525
+      ],
+      [
+        15,
+        796,
+        496,
+        522
+      ],
+      [
+        16,
+        858,
+        494,
+        520
+      ],
+      [
+        17,
+        918,
+        488,
+        516
+      ],
+      [
+        18,
+        974,
+        483,
+        508
+      ],
+      [
+        19,
+        1027,
+        480,
+        508
+      ],
+      [
+        20,
+        1075,
+        476,
+        507
+      ]
+    ]
+  }
+}

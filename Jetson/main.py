@@ -146,7 +146,12 @@ def main(argv=None, experiment=None, codec=None, remote_pwm=False):
             from static_reference_geometry import StaticReferenceCoordinates
             detector_type, coordinates_type = make_rail_detector, StaticReferenceCoordinates
         straight_ball = cfg.get('ball', {}).get('straight_upper_rim', False)
-        if straight_ball:
+        strip_geometry = 'strip_geometry' in cfg['rail']
+        if strip_geometry:
+            # 新轨用纸条两端实测姿态；厘米坐标沿用点矫正后的逆相似映射和独立标定。
+            from straight_track_geometry import StripDetector, detect_ball
+            detector_type, coordinates_type = StripDetector, RailCoordinates
+        elif straight_ball:
             from straight_ruler_ball import StraightRailCoordinates, rim_candidates
             coordinates_type = StraightRailCoordinates
         rail_coordinates = coordinates_type(cfg, geometry, BASE)
@@ -221,8 +226,7 @@ def main(argv=None, experiment=None, codec=None, remote_pwm=False):
                 "reference_scale", "reference_residual_px", "rail_coordinate_status", "rail_binding_id",
                 "image_space", "camera_geometry_mode", "geometry_ms", "reference_match_ms", "coordinate_ms",
                 "uart_frame_time_ms", "timestamp_verified", "uart_age_ms", "measurement_source",
-
-            ])
+            ] + (['left_end_x', 'left_end_y', 'right_end_x', 'right_end_y'] if strip_geometry else []) + ['ball_ms'])
 
         if args.csv and rail_coordinates.enabled:
             # 同一CSV绑定当前几何/算法；另建sidecar，不覆盖任何历史标定。
@@ -320,14 +324,20 @@ def main(argv=None, experiment=None, codec=None, remote_pwm=False):
                 geometry_ms = (time.perf_counter() - t0) * 1000.0
                 gray = cv2.cvtColor(frame, cv2.COLOR_BGR2GRAY)
                 t_reference = time.perf_counter()
-                rail = rail_det.detect(gray, force=bool(args.serial or calib_ok or preview is not None or rail_coordinates.enabled))
+                if strip_geometry:
+                    rail = rail_det.detect(gray, frame)
+                else:
+                    rail = rail_det.detect(gray, force=bool(args.serial or calib_ok or preview is not None or rail_coordinates.enabled))
                 reference_match_ms = (time.perf_counter() - t_reference) * 1000.0
                 # Replay speed must not change motion prediction. Live read
                 # time is monotonic but still not a verified sensor timestamp.
                 track_ts = (frame_idx / (source.fps_set if source.fps_set > 0 else 30.0)
                             if args.video else t_cap)
                 # 模糊提案与跟踪器共用该帧采集时刻；文件回放速度不会改变运动门控。
-                if cfg['ball'].get('motion_blur_recovery'):
+                t_ball = time.perf_counter()
+                if strip_geometry:
+                    candidates = detect_ball(frame, gray, rail, ball_det, tracker, track_ts)
+                elif cfg['ball'].get('motion_blur_recovery'):
                     candidates = ball_det.detect(frame, gray, rail, timestamp=track_ts)
                 else:
                     candidates = ball_det.detect(frame, gray, rail)
@@ -338,11 +348,14 @@ def main(argv=None, experiment=None, codec=None, remote_pwm=False):
                 tracking_bounds = bounds
                 if use_motion:
                     candidates, tracking_bounds = supplement(motion, gray, rail, bounds, track_ts, candidates)
-                if straight_ball and not candidates and rail.valid and bounds is not None:
+                if straight_ball and not strip_geometry and not candidates and rail.valid and bounds is not None:
                     candidates = rim_candidates(frame, gray, rail, bounds)
                     if candidates:
                         ball_det.last_reason = 'straight_upper_rim'
                         tracking_bounds = None
+                if strip_geometry and candidates and candidates[0].extra.get('proposal_source') == 'straight_upper_rim':
+                    tracking_bounds = None
+                ball_ms = (time.perf_counter()-t_ball)*1000
                 out = tracker.update(candidates, track_ts, tracking_bounds)
                 out["timestamp"] = time.time()
 
@@ -448,6 +461,11 @@ def main(argv=None, experiment=None, codec=None, remote_pwm=False):
 
                 if csv_writer is not None:
                     vt = track_ts if args.video else track_ts - capture_origin
+                    # 几何模式额外记录两端实测中点，便于与球心区分倾斜时的读数漂移。
+                    ends = []
+                    if strip_geometry:
+                        ends = (rail.registration['current_points'].reshape(2, 2, 2).mean(axis=1).ravel().tolist()
+                                if rail.valid else [None]*4)
                     csv_writer.writerow([
                         "%.6f" % out["timestamp"], frame_idx, "%.4f" % vt,
                         "" if out["x_px"] is None else "%.2f" % out["x_px"],
@@ -486,7 +504,7 @@ def main(argv=None, experiment=None, codec=None, remote_pwm=False):
                         (t_out-frame_time)*1000 if binary_link and frame_time is not None else None,
                         (candidates[0].extra.get('proposal_source', out.get('method'))
                          if use_motion and coordinate['cm_valid'] else None),
-                    ])
+                    ] + ends + [round(ball_ms, 3)])
 
                 frame_idx += 1
                 if frame_idx % 30 == 0:
