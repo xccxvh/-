@@ -38,7 +38,7 @@ def _panel(vis, lines, origin=(10, 10), scale=1.0):
 
 
 def draw_overlay(frame, rail, candidates, track, fps, algo_ms,
-                 x_cm=None, calibrated=False, show_band=True, output_size=None):
+                 x_cm=None, calibrated=False, show_band=True, output_size=None, ruler_display=None):
     source_h, source_w = frame.shape[:2]
     vis = (frame.copy() if output_size is None or output_size == (source_w,source_h)
            else cv2.resize(frame, output_size, interpolation=cv2.INTER_AREA))
@@ -62,6 +62,20 @@ def draw_overlay(frame, rail, candidates, track, fps, algo_ms,
             cv2.line(vis, (0, y0 - up), (W - 1, y1 - up), (0, 110, 0), 1)
             cv2.line(vis, (0, y0 + down), (W - 1, y1 + down), (0, 110, 0), 1)
 
+    if ruler_display and rail is not None and rail.valid:
+        ticks = np.array(ruler_display['ticks'])
+        forward = np.linalg.inv(rail.reference_inverse)
+        def project(points):
+            current = points.dot(forward.T) + rail.reference_translation
+            return np.rint(current * (sx, sy)).astype(np.int32)
+        upper = project(ticks[:, [1, 2]])
+        lower = project(ticks[:, [1, 3]])
+        cv2.polylines(vis, [np.vstack((upper, lower[::-1]))], True, (255, 180, 0), thickness)
+        for tick, start, end in zip(ticks, upper, lower):
+            cv2.line(vis, tuple(start), tuple(end), (255, 180, 0), 1)
+            cv2.putText(vis, str(int(tick[0])), tuple(end + (0, int(15*sy))),
+                        cv2.FONT_HERSHEY_SIMPLEX, .48*scale, (255, 220, 0), 1)
+
     for c in (candidates or [])[:5]:
         yl = int(rail.y_at(c.x)*sy) if (rail is not None and rail.valid) else H // 2
         if hasattr(rail, 'edge_profile'):
@@ -82,6 +96,8 @@ def draw_overlay(frame, rail, candidates, track, fps, algo_ms,
     if track and track.get("x_px") is not None:
         cx = int(max(0, min(W - 1, track["x_px"]*sx)))
         cy = int(rail.y_at(track["x_px"])*sy) if (rail is not None and rail.valid) else H // 2
+        if ruler_display and track.get("valid") and len(candidates) == 1:
+            cy = int(candidates[0].extra.get("measurement_y_px", cy/sy)*sy)
         cy = int(max(0, min(H - 1, cy)))
         if track.get("predicted"):
             cv2.drawMarker(vis, (cx, cy), color, cv2.MARKER_TRIANGLE_UP, max(1,int(20*scale)), thickness)
@@ -110,5 +126,8 @@ def draw_overlay(frame, rail, candidates, track, fps, algo_ms,
         ("conf: %.2f  method: %s" % (conf, method), (200, 200, 200)),
         ("FPS: %.1f  algo: %.1f ms" % (fps, algo_ms), (200, 200, 200)),
     ]
+    if ruler_display:
+        label = "OK" if rail is not None and rail.valid else "LOST"
+        lines.append(("Ruler %s   O=%g cm" % (label, ruler_display["center_cm"]), (255, 220, 0)))
     _panel(vis, lines, scale=scale)
     return vis

@@ -145,6 +145,10 @@ def main(argv=None, experiment=None, codec=None, remote_pwm=False):
             from static_control_reference import make_rail_detector
             from static_reference_geometry import StaticReferenceCoordinates
             detector_type, coordinates_type = make_rail_detector, StaticReferenceCoordinates
+        straight_ball = cfg.get('ball', {}).get('straight_upper_rim', False)
+        if straight_ball:
+            from straight_ruler_ball import StraightRailCoordinates, rim_candidates
+            coordinates_type = StraightRailCoordinates
         rail_coordinates = coordinates_type(cfg, geometry, BASE)
         if rail_coordinates.enabled and preview is not None:
             ap.error('rail coordinates and legacy preview cannot be combined')
@@ -334,6 +338,11 @@ def main(argv=None, experiment=None, codec=None, remote_pwm=False):
                 tracking_bounds = bounds
                 if use_motion:
                     candidates, tracking_bounds = supplement(motion, gray, rail, bounds, track_ts, candidates)
+                if straight_ball and not candidates and rail.valid and bounds is not None:
+                    candidates = rim_candidates(frame, gray, rail, bounds)
+                    if candidates:
+                        ball_det.last_reason = 'straight_upper_rim'
+                        tracking_bounds = None
                 out = tracker.update(candidates, track_ts, tracking_bounds)
                 out["timestamp"] = time.time()
 
@@ -419,6 +428,7 @@ def main(argv=None, experiment=None, codec=None, remote_pwm=False):
                     vis = draw_overlay(frame, rail, candidates, out, fps_ema,
                                        algo_ms, x_cm,
                                        calibrated=(x_cm is not None) if (preview is not None or rail_coordinates.enabled) else pose_ok and calibrated_method(out.get("method")),
+                                       ruler_display=cfg.get("ruler_display"),
                                        output_size=record_size if record_due and not args.display else None)
                     draw_ms = (time.perf_counter() - t_vis0) * 1000.0
                     if record_due:
