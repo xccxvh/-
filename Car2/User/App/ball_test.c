@@ -9,7 +9,7 @@
  *
  * 本文件是“整机入口”，只负责：
  * - 初始化 LCD、按键、舵机、视觉链路和 PD 控制器；
- * - 按当前测试模式提供输入（手动微调 / 自由舵机 ±30° / 开环 5/7.5/10° / 模拟视觉 / 真实 UART）；
+ * - 按当前测试模式提供输入（手动微调 / 自由舵机 ±30° / 开环 5/10/15° / 模拟视觉 / 真实 UART）；
  * - 处理按键、刷新 LCD、发送遥测。
  *
  * 真正的 PD 算法在 App/ball_control.c，底层 PWM 在 BSP/SERVO/servo.c，
@@ -46,7 +46,7 @@
  * 当前档位：5° / 10° / 15°，由 K2 循环选择。
  */
 static const float s_roll_angles[BALL_TEST_ROLL_LEVEL_COUNT] = {
-    5.0f, 7.50f, 10.0f
+    5.0f, 10.0f, 15.0f
 };
 
 /* 测试 B 的模拟场景，顺序与题目表格一致，另加一个闭环动力学场景。 */
@@ -89,7 +89,7 @@ static uint8_t  s_sim_case = 0U;
 static ball_test_roll_state_t s_roll_state = BALL_ROLL_IDLE;
 static bool     s_roll_running = false;
 static bool     s_roll_aborted = false;
-static uint8_t  s_roll_level = 0U;           /* 0..2 -> 5/7.5/10° */
+static uint8_t  s_roll_level = 0U;           /* 0..2 -> 5/10/15° */
 static bool     s_roll_settled = false;
 static uint32_t s_roll_settle_tick_ms = 0U;
 static uint32_t s_roll_hold_tick_ms = 0U;
@@ -424,7 +424,7 @@ static void ball_test_check_link_fault(void)
 
 /* ===================== 开环滚动 ===================== */
 
-/* 当前档位对应的摆杆倾角，单位 °（当前配置 5/7.5/10）。 */
+/* 当前档位对应的摆杆倾角，单位 °（当前配置 5/10/15）。 */
 static float ball_test_roll_level_angle(void)
 {
     if (s_roll_level >= BALL_TEST_ROLL_LEVEL_COUNT) {
@@ -732,13 +732,15 @@ static void ball_test_next_mode(void)
         next = BALL_TEST_MODE_REMOTE;
         break;
     case BALL_TEST_MODE_REMOTE:
+        next = BALL_TEST_MODE_ROLL;
+        break;
+    case BALL_TEST_MODE_ROLL:
         next = BALL_TEST_MODE_UART;
         break;
     case BALL_TEST_MODE_UART:
         next = BALL_TEST_MODE_MANUAL;
         break;
     case BALL_TEST_MODE_SIM:
-    case BALL_TEST_MODE_ROLL:
     case BALL_TEST_MODE_SERVO:
     default:
         next = BALL_TEST_MODE_MANUAL;
@@ -1485,20 +1487,13 @@ void BallTest_SetMode(ball_test_mode_t mode)
 
     /*
      * 各模式的摆杆倾角上限：
-     * - MANUAL：±15°，便于手动快速找平衡点；
      * - SERVO：±30°，保留历史自由舵机调试能力；
-     * - 其他：默认 ±5°，ROLL 只在 K1 启动后临时放宽到 15°。
+     * - MANUAL 及其他模式：默认 ±5°；
+     * - ROLL 只在 K1 启动后临时放宽到 15°。
      */
-    {
-        float beam_limit = SERVO_BEAM_LIMIT_DEFAULT_DEG;
-
-        if (mode == BALL_TEST_MODE_MANUAL) {
-            beam_limit = BALL_TEST_MANUAL_LIMIT_DEG;
-        } else if (mode == BALL_TEST_MODE_SERVO) {
-            beam_limit = BALL_TEST_SERVO_LIMIT_DEG;
-        }
-        Servo_SetBeamLimit(beam_limit);
-    }
+    Servo_SetBeamLimit((mode == BALL_TEST_MODE_SERVO) ?
+                       BALL_TEST_SERVO_LIMIT_DEG :
+                       SERVO_BEAM_LIMIT_DEFAULT_DEG);
 
     s_mode = mode;
     s_manual_target_deg = 0.0f;

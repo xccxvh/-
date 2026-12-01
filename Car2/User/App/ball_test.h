@@ -7,17 +7,18 @@
  * 本应用与 line_following 并列，由 User/main.c 的编译期宏选择，二者不会同时
  * 运行，也不会修改循迹代码。
  *
- * 常用模式（K1+K2 循环）：MANUAL -> REMOTE -> UART -> MANUAL。
- * - MANUAL：不启用 PD，手动以 0.5° 步长微调摆杆，范围 ±15°；
- * - REMOTE：接收 Nano 0x02 远程 PWM 目标，K1 允许/停止远程控制；
- * - UART：接收 Jetson 0x01 厘米位置，K1 启动/停止 PD，K2 切换目标。
+ * 常用模式（K1+K2 循环）：MANUAL -> REMOTE -> ROLL -> UART -> MANUAL。
+ * - MANUAL：不启用 PD，手动以 0.5° 步长微调摆杆；
+ * - REMOTE：接收 Nano 0x02 远程 PWM 目标，K1 本地停止；
+ * - ROLL：K1 启动/停止连续左右自动滚动，K2 切换 5°/10°/15° 档位；
+ * - UART：接收 Jetson 0x01 厘米位置，K1 本地停止 PD。
  *
- * 历史模式 SIM / ROLL / SERVO 保留源码，但暂时移出常用切换流程。
+ * 历史模式 SIM / SERVO 保留源码，但暂时移出常用切换流程。
  *
  * 按键操作：
- * - MANUAL：K1 = +0.5°，K2 = -0.5°，相对零位限制在 ±15°；
+ * - MANUAL：K1 = +0.5°，K2 = -0.5°；
  * - ROLL：K1 = 启动连续左右滚动（运行中再按 = 立即停止并回平衡点），
- *         K2 = 切换 5°/7.5°/10° 档位（运行中忽略）；
+ *         K2 = 切换 5°/10°/15° 档位（运行中忽略）；
  * - SERVO：K1 = +3°，K2 = -3°，相对零位限制在 ±30°；
  * - REMOTE：K1 = 本地停止远程控制；K2 暂不使用；
  * - UART：K1 = 本地停止 PD；K2 暂不使用；
@@ -41,7 +42,7 @@ typedef enum {
     BALL_TEST_MODE_MANUAL = 0,
     BALL_TEST_MODE_SIM = 1,       /* 历史功能，移出常用切换流程 */
     BALL_TEST_MODE_UART = 2,
-    BALL_TEST_MODE_ROLL = 3,      /* 历史功能，移出常用切换流程 */
+    BALL_TEST_MODE_ROLL = 3,      /* 开环左右自动滚动 */
     BALL_TEST_MODE_SERVO = 4,     /* 历史功能，移出常用切换流程 */
     BALL_TEST_MODE_REMOTE = 5     /* Nano 远程舵机 PWM 控制 */
 } ball_test_mode_t;
@@ -79,7 +80,7 @@ typedef struct {
 typedef struct {
     bool     running;      /* 是否正在执行自动流程 */
     bool     aborted;      /* 是否因到位超时中止 */
-    uint8_t  level;        /* 0..2 -> 5/7.5/10° */
+    uint8_t  level;        /* 0..2 -> 5/10/15° */
     float    theta_deg;    /* 当前档位角度，单位 ° */
     ball_test_roll_state_t state;
 } ball_roll_status_t;
@@ -125,16 +126,13 @@ typedef struct {
 #endif
 
 /*
- * MANUAL 模式单次按键的倾角步长和相对零位范围。
+ * MANUAL 模式单次按键的倾角步长（°）。
  *
- * 0.5° 步长便于快速扫过较大范围；范围 ±15° 只在 MANUAL 模式生效，
- * 不改变 REMOTE 的安全行程，也不改变 UART/PD 的内部限幅。
+ * 不单独设置 MANUAL 行程，沿用 Servo 的默认摆杆限幅
+ * SERVO_BEAM_LIMIT_DEFAULT_DEG（当前 ±5°）。
  */
 #ifndef BALL_TEST_MANUAL_STEP_DEG
 #define BALL_TEST_MANUAL_STEP_DEG       (0.5f)
-#endif
-#ifndef BALL_TEST_MANUAL_LIMIT_DEG
-#define BALL_TEST_MANUAL_LIMIT_DEG      (15.0f)
 #endif
 
 /*
@@ -161,7 +159,7 @@ typedef struct {
 /*
  * 各阶段保持时间（ms），均为“舵机实际到达目标后”再开始计时。
  *
- * 当前配置为 5°/7.5°/10°，正/负保持时间分别为 500 ms / 200 ms，
+ * 当前配置为 5°/10°/15°，正/负保持时间分别为 500 ms / 200 ms，
  * 都比原来 2°/3°/4°/5° 的 800 ms 短，避免钢珠直接撞到轨道端部。
  * 必须通过真实钢珠测试逐档调整：
  * - 5° 可以适当加长观察滚动；
@@ -191,7 +189,7 @@ typedef struct {
  * 只在 K1 启动后的连续 ROLL 运行期间把 Servo 的倾角上限提高到这里；
  * 停止、正常结束、到位超时中止或切换模式时，都会立即恢复
  * SERVO_BEAM_LIMIT_DEFAULT_DEG（当前 5.0°）。
- * PD 闭环的 ±2° 限幅不受影响。
+ * PD 闭环自身的输出限幅不受影响。
  */
 #ifndef BALL_TEST_ROLL_BEAM_LIMIT_DEG
 #define BALL_TEST_ROLL_BEAM_LIMIT_DEG    (15.0f)
