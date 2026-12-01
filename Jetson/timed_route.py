@@ -1,8 +1,10 @@
 """Measured O -> +5 -> -5 cm route with configurable PWM polarity."""
 class TimedRoute:
-    def __init__(self, low, neutral, high, polarity=-1):
+    def __init__(self, low, neutral, high, polarity=-1, kp=12., kd=15.):
         self.low, self.neutral, self.high = low, neutral, high
         self.polarity = polarity
+        self.kp = kp
+        self.kd = kd
         self.goal = 5.
         self.first_hit = None
         self.hold_start = None
@@ -33,9 +35,11 @@ class TimedRoute:
             self.goal = -5.
             self.bias = 0.
         error = self.goal-x
-        # Starting tuning: a 5 cm stationary error requests about 60 ticks;
-        # prior field data showed 50 ticks could break static friction.
-        effort = 12.*error - 15.*v + self.bias
+        # On the shimmed track the original drive started the ball near O.
+        # Applying the larger travel gain at rest saturated the mechanical stop.
+        starting = self.goal > 0 and abs(measured) < .6 and abs(v) < .6
+        gain = min(12., self.kp) if starting else self.kp
+        effort = gain*error - self.kd*v + self.bias
         if abs(v)<.4 and abs(error)>.35 and self.low < self.neutral+self.polarity*effort < self.high:
             self.bias += 3.*error*dt
         settled = self.goal < 0 and abs(measured+5.) <= 1. and abs(v)<=.35

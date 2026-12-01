@@ -1,0 +1,9 @@
+trial,start_mono_s,start_cm,positive_band_s,max_admitted_cm,max_admitted_s,turnaround_error_cm,return_confirmed_s,negative_band_s,confirmed_hold_start_s,hold_1s,hold_3s,hold_max_error_cm,end_cm,admitted,observations,max_gap_ms,min_pwm,max_pwm,stop_reason,stop_requested_s,stop_confirmed_s
+route01,13351.578160999,0.289,1.3441,4.364,1.3441,,,,,,,,4.364,35,41,68.04,1260,1410,predicted rail end,1.4461,1.6011
+shim_route04,14192.01564698,0.166,3.6633,4.59,3.9673,-0.41,4.1353,,,,,,1.603,147,147,36.06,1256,1412,no settled endpoint by five seconds,5.0002,5.1001
+shim_k26_01,14336.391537446,0.114,,0.142,0.2177,,,,,,,,0.142,18,18,36.01,1236,1324,mechanical endpoint without measured motion,0.6646,0.7992
+shim_k26_move,14376.726441077,0.142,,0.143,1.2882,,,,,,,,0.11,81,81,36.03,1236,1324,mechanical endpoint without measured motion,2.7694,2.8996
+restored_k26_01,14483.945366765,0.079,,0.139,1.2591,,,,,,,,0.11,78,78,36.03,1236,1324,mechanical endpoint without measured motion,2.6854,2.8
+after_opposite,14529.630422998,0.054,,0.145,0.3355,,,,,,,,0.086,119,119,36.04,1236,1324,mechanical endpoint without measured motion,4.0603,4.1961
+charged_k26_01,14802.945112997,0.039,1.4956,4.396,1.4956,,,,,,,,4.396,45,45,36.04,1236,1380,predicted rail end,1.5855,1.7003
+charged_d32,14871.300300367,0.187,,4.279,3.1729,,,,,,,,4.167,147,147,36.03,1236,1388,no settled endpoint by five seconds,5.0021,5.0995

@@ -28,7 +28,7 @@ def exposure_output(echoes, changes, stamp):
 
 
 def run(board, port, stream, seconds, cancelled, profile, probe=None, polarity=-1,
-        offset=None, model=None, platforms=None, brake_ticks=None, experience_path=None, timed_route=False, target_cm=0., origin_cm=12):
+        offset=None, model=None, platforms=None, brake_ticks=None, experience_path=None, timed_route=False, target_cm=0., origin_cm=12, route_kp=12., route_kd=15.):
     now = time.monotonic
     neutral = profile['neutral_ticks']
     lo, hi = board.confirmed_ticks
@@ -50,7 +50,7 @@ def run(board, port, stream, seconds, cancelled, profile, probe=None, polarity=-
     route = None
     if timed_route:
         from timed_route import TimedRoute
-        route = TimedRoute(lo, neutral, hi, polarity)
+        route = TimedRoute(lo, neutral, hi, polarity, route_kp, route_kd)
     elif offset is None:
         if model is None:
             from direct_return import DirectReturn
@@ -120,7 +120,9 @@ def run(board, port, stream, seconds, cancelled, profile, probe=None, polarity=-
             if not row['remote_enabled'] and row['target_pwm_ticks'] == row['output_pwm_ticks'] == neutral:
                 break
         board.seq = (row['command_seq']+1) & 65535
-        deadline = now()+4.
+        # For a timed run the operator can place and release at O after the
+        # camera is ready. REMOTE output stays disabled throughout this wait.
+        deadline = now() + (45. if route else 4.)
         while now() < deadline:
             if cancelled.is_set():
                 raise RuntimeError('vision stopped')
