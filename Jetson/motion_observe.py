@@ -121,6 +121,34 @@ def replay(directory):
         source.close()
 
 
+class PacketCamera:
+    """让主程序直接消费原始 MJPEG 采集或其回放，保留的是相机包编号和读包时刻。"""
+    width, height, fps_set = 1280, 720, 30.
+
+    def __init__(self, directory, recording, duration):
+        directory = Path(directory)
+        if recording:
+            directory.mkdir(parents=True, exist_ok=False)
+        self.recording = recording
+        self.samples = (latest_decoded(live(directory, duration or float('inf')))
+                        if recording else decoded(replay(directory)))
+        self.last_ts = self.packet_ts = self.frame_number = None
+
+    def read(self):
+        item = next(self.samples, None)
+        if item is None:
+            return False, None
+        self.frame_number, self.packet_ts, frame, self.gray, decode_s = item
+        # 回放时的处理延迟使用本机运行时钟，运动关联始终使用保存的真实包间隔。
+        self.last_ts = self.packet_ts if self.recording else time.monotonic()-decode_s
+        if frame is None:
+            raise ValueError('cannot decode raw frame %d' % self.frame_number)
+        return True, frame
+
+    def release(self):
+        self.samples.close()
+
+
 def decoded(samples):
     """使用与既有检测相同的 BGR 解码和灰度转换，避免直接取 JPEG 亮度造成测量变化。"""
     for i, ts, jpeg in samples:

@@ -15,22 +15,44 @@ class StripDetector:
         self.y0, self.y1 = settings['rows']
         self.level = settings['white_level']
         self.white_fraction = settings['white_fraction']
+        self.local_white = settings.get('local_white', False)
         self.width = width
         self.kernel = np.ones((3, 9), np.uint8)
         self.ball_span = np.ones((1, 17), np.uint8)
         self.sequence = 0
         ref = cfg['upper_reference']
-        image = cv2.imread(str(Path(__file__).parent / ref['image']), cv2.IMREAD_GRAYSCALE)
+        image = cv2.imread(str(Path(__file__).parent / ref['image']),
+                           cv2.IMREAD_COLOR if self.local_white else cv2.IMREAD_GRAYSCALE)
+        self.search_rows = self.y0, self.y1
         self.profile = np.asarray(ref['upper_edge_points'])
         self.reference, _, _ = self.measure(image)
 
-    def measure(self, gray):
+    @staticmethod
+    def paper_channel(frame):
+        # 木槽的蓝通道弱，绿色端座的红通道弱，白纸同时反射两者。
+        return cv2.addWeighted(cv2.min(cv2.extractChannel(frame, 0), cv2.extractChannel(frame, 2)), .5,
+                               cv2.cvtColor(frame, cv2.COLOR_BGR2GRAY), .5, 0)
+
+    def measure(self, gray, rows=None):
         # 闭运算跨过细刻线。横跨视野的白纸条及其两端必须完整落在搜索带内。
-        band = gray[self.y0:self.y1]
+        y0, y1 = rows or (self.y0, self.y1)
+        band = gray[y0:y1]
         # 实拍摆杆时操作者的影子会把纸面从约 200 压到 90 灰度。
         # 用稀疏采样的亮分位估计本帧白纸亮度，沿用同一套端座、轮廓身份判据。
-        white = np.percentile(band[::6, ::8], 95)
-        mask = cv2.inRange(band, min(self.level, int(self.white_fraction*white)), 255)
+        local = band.ndim == 3
+        if local:
+            band = self.paper_channel(band)
+            # 单侧阴影会把端部纸面分割得过薄。分段估计纸面亮度，两端用邻近纸面延伸。
+            sample = band[::5]
+            blocks = cv2.resize(sample, (160, len(sample)), interpolation=cv2.INTER_NEAREST).reshape(len(sample), 16, 10)
+            quantile = 100 - 1100./len(band)
+            levels = np.percentile(blocks[:, 1:-1], quantile, axis=(0, 2))
+            xs = (np.arange(1, 15)+.5)*gray.shape[1]/16
+            threshold = np.interp(np.arange(gray.shape[1]), xs, levels)*self.white_fraction
+            mask = (band > np.clip(threshold, 45, self.level).astype(np.uint8)).astype(np.uint8)
+        else:
+            white = np.percentile(band[::6, ::8], 95)
+            mask = cv2.inRange(band, min(self.level, int(self.white_fraction*white)), 255)
         mask = cv2.morphologyEx(mask, cv2.MORPH_CLOSE, self.kernel)
         contours = cv2.findContours(mask, cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_SIMPLE)[-2]
         for contour in sorted(contours, key=cv2.contourArea, reverse=True):
@@ -44,8 +66,15 @@ class StripDetector:
             cv2.drawContours(filled, [contour], 0, 1, -1, offset=(-x, -y))
             columns = np.arange(4, w-4, 4)
             samples = filled[:, columns]
-            top = self.y0+y+samples.argmax(axis=0)
-            bottom = self.y0+y+h-1-samples[::-1].argmax(axis=0)
+            top = y0+y+samples.argmax(axis=0)
+            bottom = y0+y+h-1-samples[::-1].argmax(axis=0)
+            if local:
+                # 绿座上的细亮线有时与纸角相连，仅保留达到纸面厚度的端部。
+                thick = np.flatnonzero(bottom-top >= 14)
+                if len(thick) < 16:
+                    continue
+                span = slice(thick[0], thick[-1]+1)
+                columns, top, bottom = columns[span], top[span], bottom[span]
             # 高光与纸面相连会把约一个球宽的上沿抬高，直接使用会切掉球的下排高光。
             # 在 4 px 间距的一维边缘上跨过该凸起，恢复球两侧实测纸边之间的基线。
             top = cv2.medianBlur(top.astype(np.float32)[None, :], 5)
@@ -63,17 +92,37 @@ class StripDetector:
         line = RailLine(0, 0, validity_policy='strip_ends')
         line.reference_sequence = self.sequence
         line.reason = 'strip_missing'
-        found = self.measure(gray)
-        if found is None:
-            return line
+        paper = frame if self.local_white else gray
+        found = self.measure(paper, self.search_rows)
+        if found is None and self.local_white:
+            # 实拍大倾角时左端会越出初始搜索带，同帧从更宽的行范围重新提取轮廓。
+            found = self.measure(paper, (max(0, self.y0-155), min(gray.shape[0], self.y1+65)))
+        if found is not None:
+            self.register(line, found, gray, frame)
+        if self.local_white and not line.valid:
+            # 高增益时端座亮边可粘住纸端。用原灰度分割在同一帧复核四点。
+            fallback = self.measure(gray, self.search_rows)
+            if fallback is not None:
+                self.register(line, fallback, gray, frame)
+        return line
+
+    def register(self, line, found, gray, frame):
         points, columns, upper = found
         # 纸条在两个绿色端座处终止。遮挡切断纸条时，必须拒绝新出现的假端点。
         for x, pair in ((columns[0]-12, points[:2]), (columns[-1]+12, points[2:])):
             y = int(pair[:, 1].mean())
             if x < 2 or x >= gray.shape[1]-2:
                 return line
-            b, g, r = frame[y-2:y+3, x-2:x+3].mean(axis=(0, 1))
-            if g < max(b, r)+10:
+            if self.local_white:
+                # 端面的绿色像素可随倾角上下错开，仍须在实测纸端紧邻处形成一片。
+                patch = frame[max(0,y-6):y+7, max(0,x-4):x+5]
+                b, g, r = cv2.split(patch.astype(np.int16))
+                green = (g >= 22) & (g > np.maximum(b, r)*1.16)
+                cap_present = np.count_nonzero(green) >= 20
+            else:
+                b, g, r = frame[y-2:y+3, x-2:x+3].mean(axis=(0, 1))
+                cap_present = g >= max(b, r)+10
+            if not cap_present:
                 line.reason = 'end_cap_missing'
                 return line
         transform, info = similarity_from_points(self.reference, points)
@@ -91,6 +140,9 @@ class StripDetector:
         line.intercept = a[1]-line.slope*a[0]
         line.identity_valid = line.geometry_valid = True
         line.reason = 'strip_ends'
+        if self.local_white:
+            self.search_rows = (max(0, int(min(upper))-45),
+                                min(gray.shape[0], int(max(upper))+80))
         return line
 
 
@@ -98,17 +150,24 @@ def detect_ball(frame, gray, rail, detector, tracker, timestamp):
     """先复用可见圆弧，跟踪窗口无球则当帧恢复整个物理搜索区，再尝试原检测。"""
     bounds = detector.search.bounds(rail)
     if bounds is not None:
+        dynamic = detector.cfg.get('contour_recovery', False)
+        def search(window):
+            if dynamic:
+                from straight_track_contour import contour_candidate
+                return contour_candidate(frame, gray, rail, window)
+            return rim_candidates(frame, gray, rail, window)
+
         candidates = []
         if tracker.state == 'DETECTED' and tracker.x is not None:
             left, right = max(bounds[0], tracker.x-100), min(bounds[1], tracker.x+100)
             if left < right:
-                candidates = rim_candidates(frame, gray, rail, (left, right))
+                candidates = search((left, right))
         if not candidates:
-            candidates = rim_candidates(frame, gray, rail, bounds)
+            candidates = search(bounds)
         if candidates:
             detector.last_roi = bounds
             detector.last_diagnostics = []
-            detector.last_reason = 'straight_upper_rim'
+            detector.last_reason = candidates[0].extra['proposal_source']
             if detector.motion_recovery is not None:
                 detector.motion_recovery.reset()
             return candidates

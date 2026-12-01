@@ -66,7 +66,10 @@ def _pct(values, q):
 def main(argv=None, experiment=None, codec=None, remote_pwm=False):
     ap = argparse.ArgumentParser(description="钢珠识别系统")
     ap.add_argument("--config", default=DEFAULT_CONFIG)
-    ap.add_argument("--video", default=None, help="离线视频路径; 不填则用摄像头")
+    inputs = ap.add_mutually_exclusive_group()
+    inputs.add_argument("--capture-raw", help="实验用：新目录保存全幅相机 MJPEG 及每帧单调时刻")
+    inputs.add_argument("--replay-raw", help="按原片读包时刻重放采集目录")
+    inputs.add_argument("--video", default=None, help="离线视频路径; 不填则用摄像头")
     ap.add_argument("--display", action="store_true", help="实时显示画面")
     ap.add_argument("--record", action="store_true", help="保存带标注的视频")
     ap.add_argument("--csv", action="store_true", help="保存 CSV")
@@ -91,7 +94,10 @@ def main(argv=None, experiment=None, codec=None, remote_pwm=False):
         ap.error("--record-scale must be in (0, 1]")
     if args.reference_preview and args.serial:
         ap.error("reference preview cannot open UART")
-    if args.video and args.serial:
+    packets = bool(args.capture_raw or args.replay_raw)
+    if packets:
+        args.csv = True
+    if (args.video or packets) and args.serial:
         ap.error("offline replay cannot send UART measurements")
     if args.uart_enable_valid and not args.serial:
         ap.error("--uart-enable-valid requires --serial")
@@ -121,7 +127,10 @@ def main(argv=None, experiment=None, codec=None, remote_pwm=False):
         motion = MotionCandidates()
         cv2.setNumThreads(2 if cfg['rail'].get('upper_reference', {}).get('fast_search') else 1)
     with ExitStack() as resources:
-        if args.video:
+        if packets:
+            from motion_observe import PacketCamera
+            source = PacketCamera(args.capture_raw or args.replay_raw, bool(args.capture_raw), args.duration)
+        elif args.video:
             source = VideoFile(resolve(args.video))
         else:
             camera_cfg = cfg["camera"]
@@ -226,7 +235,7 @@ def main(argv=None, experiment=None, codec=None, remote_pwm=False):
                 "reference_scale", "reference_residual_px", "rail_coordinate_status", "rail_binding_id",
                 "image_space", "camera_geometry_mode", "geometry_ms", "reference_match_ms", "coordinate_ms",
                 "uart_frame_time_ms", "timestamp_verified", "uart_age_ms", "measurement_source",
-            ] + (['left_end_x', 'left_end_y', 'right_end_x', 'right_end_y'] if strip_geometry else []) + ['ball_ms'])
+            ] + (['left_end_x', 'left_end_y', 'right_end_x', 'right_end_y'] if strip_geometry else []) + ['ball_ms', 'source_frame', 'source_read_s', 'soe_to_result_ms'])
 
         if args.csv and rail_coordinates.enabled:
             # 同一CSV绑定当前几何/算法；另建sidecar，不覆盖任何历史标定。
@@ -322,7 +331,8 @@ def main(argv=None, experiment=None, codec=None, remote_pwm=False):
                     sample_due = t_read + .40
                 frame = geometry.prepare_frame(frame)
                 geometry_ms = (time.perf_counter() - t0) * 1000.0
-                gray = cv2.cvtColor(frame, cv2.COLOR_BGR2GRAY)
+                gray = (source.gray if packets and geometry.mode != 'image' else
+                        cv2.cvtColor(frame, cv2.COLOR_BGR2GRAY))
                 t_reference = time.perf_counter()
                 if strip_geometry:
                     rail = rail_det.detect(gray, frame)
@@ -334,6 +344,8 @@ def main(argv=None, experiment=None, codec=None, remote_pwm=False):
                 track_ts = (frame_idx / (source.fps_set if source.fps_set > 0 else 30.0)
                             if args.video else t_cap)
                 # 模糊提案与跟踪器共用该帧采集时刻；文件回放速度不会改变运动门控。
+                if packets:
+                    track_ts = source.packet_ts
                 t_ball = time.perf_counter()
                 if strip_geometry:
                     candidates = detect_ball(frame, gray, rail, ball_det, tracker, track_ts)
@@ -353,8 +365,13 @@ def main(argv=None, experiment=None, codec=None, remote_pwm=False):
                     if candidates:
                         ball_det.last_reason = 'straight_upper_rim'
                         tracking_bounds = None
-                if strip_geometry and candidates and candidates[0].extra.get('proposal_source') == 'straight_upper_rim':
+                if (strip_geometry and not cfg['ball'].get('contour_recovery') and candidates
+                        and candidates[0].extra.get('proposal_source') == 'straight_upper_rim'):
                     tracking_bounds = None
+                if cfg['ball'].get('contour_recovery'):
+                    from straight_track_contour import core_highlight
+                    for candidate in candidates:
+                        candidate.extra['appearance'] = core_highlight(gray, candidate)
                 ball_ms = (time.perf_counter()-t_ball)*1000
                 out = tracker.update(candidates, track_ts, tracking_bounds)
                 out["timestamp"] = time.time()
@@ -504,7 +521,8 @@ def main(argv=None, experiment=None, codec=None, remote_pwm=False):
                         (t_out-frame_time)*1000 if binary_link and frame_time is not None else None,
                         (candidates[0].extra.get('proposal_source', out.get('method'))
                          if use_motion and coordinate['cm_valid'] else None),
-                    ] + ends + [round(ball_ms, 3)])
+                    ] + ends + [round(ball_ms, 3), getattr(source, 'frame_number', frame_idx if args.video else ''), track_ts if packets else '',
+                                round((t_out-source.last_capture_ts)*1000, 3) if verified else None])
 
                 frame_idx += 1
                 if frame_idx % 30 == 0:
