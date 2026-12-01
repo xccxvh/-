@@ -1,7 +1,8 @@
-"""Measured O -> +5 -> -5 cm route on the glued ruler. Positive x needs lower PWM."""
+"""Measured O -> +5 -> -5 cm route with configurable PWM polarity."""
 class TimedRoute:
-    def __init__(self, low, neutral, high):
+    def __init__(self, low, neutral, high, polarity=-1):
         self.low, self.neutral, self.high = low, neutral, high
+        self.polarity = polarity
         self.goal = 5.
         self.first_hit = None
         self.hold_start = None
@@ -35,7 +36,7 @@ class TimedRoute:
         # Starting tuning: a 5 cm stationary error requests about 60 ticks;
         # prior field data showed 50 ticks could break static friction.
         effort = 12.*error - 15.*v + self.bias
-        if abs(v)<.4 and abs(error)>.35 and self.low < self.neutral-effort < self.high:
+        if abs(v)<.4 and abs(error)>.35 and self.low < self.neutral+self.polarity*effort < self.high:
             self.bias += 3.*error*dt
         settled = self.goal < 0 and abs(measured+5.) <= 1. and abs(v)<=.35
         if settled:
@@ -43,7 +44,7 @@ class TimedRoute:
                 self.hold_start=stamp
         else:
             self.hold_start=None
-        return dict(target_ticks=round(max(self.low,min(self.high,self.neutral-effort))),
+        return dict(target_ticks=round(max(self.low,min(self.high,self.neutral+self.polarity*effort))),
                     phase='endpoint_hold' if settled else 'route_return' if self.goal<0 else 'route_out',
                     reason='measured positive target band' if turned else 'position and velocity feedback',
                     hold_s=stamp-self.hold_start if settled else 0.)

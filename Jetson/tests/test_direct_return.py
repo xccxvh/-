@@ -6,12 +6,21 @@ import unittest
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from direct_return import DirectReturn
+from direct_return import DirectReturn, region
 
 
 class DirectTests(unittest.TestCase):
     def setUp(self):
         self.law = DirectReturn((1236, 1413), 1324, -1)
+
+    def test_nonzero_straight_track_targets(self):
+        for target in (-5, 2):
+            law = DirectReturn((1236, 1412), 1324, -1, target_cm=target, origin_cm=13)
+            at_target = law.step(target, 0, 0., target, 1324, 1324)
+            self.assertEqual(at_target['phase'], 'hold')
+            self.assertEqual(at_target['target_ticks'], 1324)
+        self.assertEqual(region(-5, 13), '8-10')
+        self.assertEqual(region(5, 13), '16-18')
 
     def test_soft_start_both_directions_and_echo_dwell(self):
         for x in (-2, 2):

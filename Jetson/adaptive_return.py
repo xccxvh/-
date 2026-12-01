@@ -28,7 +28,7 @@ def exposure_output(echoes, changes, stamp):
 
 
 def run(board, port, stream, seconds, cancelled, profile, probe=None, polarity=-1,
-        offset=None, model=None, platforms=None, brake_ticks=None, experience_path=None, timed_route=False):
+        offset=None, model=None, platforms=None, brake_ticks=None, experience_path=None, timed_route=False, target_cm=0., origin_cm=12):
     now = time.monotonic
     neutral = profile['neutral_ticks']
     lo, hi = board.confirmed_ticks
@@ -50,16 +50,16 @@ def run(board, port, stream, seconds, cancelled, profile, probe=None, polarity=-
     route = None
     if timed_route:
         from timed_route import TimedRoute
-        route = TimedRoute(lo, neutral, hi)
+        route = TimedRoute(lo, neutral, hi, polarity)
     elif offset is None:
         if model is None:
             from direct_return import DirectReturn
-            direct = DirectReturn((lo, hi), neutral, polarity, experience_path)
+            direct = DirectReturn((lo, hi), neutral, polarity, experience_path, target_cm, origin_cm)
         else:
             legacy = VelocityPlan((lo, hi), neutral, polarity, model)
 
     fields = ('event','nano_s','frame','capture_s','received_s','last_capture_s',
-              'last_received_s','x_cm','valid','estimate_cm','predicted_cm','velocity_cm_s',
+              'last_received_s','x_cm','ruler_cm','valid','estimate_cm','predicted_cm','velocity_cm_s',
               'target_cm','error_cm','v_ref','a_cmd','start_bias','balance_ticks','phase',
               'target_ticks','output_ticks','seq','board_ms','reason','breakaway_pos_ticks','breakaway_neg_ticks','exposure_age_ms','output_at_exposure','hold_s')
     writer = csv.DictWriter(stream, fields)
@@ -67,7 +67,8 @@ def run(board, port, stream, seconds, cancelled, profile, probe=None, polarity=-
     last_received = frame = measured_x = None
 
     def record(event, **row):
-        row.update(event=event, nano_s=now(), last_capture_s=state.stamp, last_received_s=last_received)
+        row.setdefault('nano_s', now())
+        row.update(event=event, last_capture_s=state.stamp, last_received_s=last_received)
         writer.writerow(row)
 
     def observe():
@@ -81,6 +82,8 @@ def run(board, port, stream, seconds, cancelled, profile, probe=None, polarity=-
         accepted = False
         if x is not None and 0 <= decision-stamp <= FRESH_S:
             if abs(x) >= 5.7:
+                record('vision', frame=frame, capture_s=stamp, received_s=received, x_cm=x,
+                       ruler_cm=origin_cm+x, valid=0, reason='measured rail end')
                 raise ValueError('measured rail end')
             if direct and state.stamp is not None and stamp - state.stamp > FRESH_S:
                 direct.reset_observation()
@@ -99,7 +102,7 @@ def run(board, port, stream, seconds, cancelled, profile, probe=None, polarity=-
         elif route:
             route.interrupt_hold()
         record('vision', frame=frame,capture_s=stamp,received_s=received,
-               **dict(x_cm=x,valid=int(accepted),reason=reason,estimate_cm=state.x,
+               **dict(x_cm=x,ruler_cm=origin_cm+x if x is not None else None,valid=int(accepted),reason=reason,estimate_cm=state.x,
                       velocity_cm_s=state.v,phase='update' if accepted else 'pause'))
         return accepted
 
@@ -121,18 +124,21 @@ def run(board, port, stream, seconds, cancelled, profile, probe=None, polarity=-
         while now() < deadline:
             if cancelled.is_set():
                 raise RuntimeError('vision stopped')
-            if observe() and (offset is None or (state.count >= 3 and abs(state.v) < .35)):
-                break
+            if observe():
+                if offset is None and not route:
+                    break
+                if state.count >= 3 and abs(state.v) < .35 and (not route or abs(measured_x) <= .30):
+                    break
             time.sleep(.002)
         else:
-            raise TimeoutError('no reliable starting position')
-        if route and abs(measured_x) > .30:
-            raise ValueError("place ball at O before starting timed route")
+            raise TimeoutError('no stationary start at O within 0.30 cm' if route else 'no reliable starting position')
         seq = board.set_pwm_ticks(neutral)
         start = now()
         while debug_after(start,start+.25)['command_seq'] != seq:
             pass
         route_start = now()
+        if route:
+            record('route_start', capture_s=state.stamp, x_cm=measured_x, target_cm=5., nano_s=route_start)
         board.start_remote()
         start = due = last_ack = now()
         record('armed', target_ticks=neutral, output_ticks=neutral,reason=profile['firmware'])
@@ -216,17 +222,26 @@ def run(board, port, stream, seconds, cancelled, profile, probe=None, polarity=-
                         plan = route.step(x, v, state.stamp, measured_x)
                         route.check_endpoint(plan['target_ticks'], output, trusted_output, state.stamp, measured_x, v)
                         if route.first_hit == state.stamp:
-                            record('route_reverse', capture_s=state.stamp, x_cm=measured_x, target_cm=5.,
+                            record('route_positive_band', capture_s=state.stamp, x_cm=measured_x, target_cm=5.,
                                    reason='elapsed %.4f s' % (state.stamp-route_start))
+                        if route.hold_start == state.stamp:
+                            record('route_hold_entered', capture_s=state.stamp, x_cm=measured_x, target_cm=-5.)
+                        if plan['hold_s'] < 1.:
+                            holding_confirmed = False
                         if plan['hold_s'] >= 1. and route.hold_start <= route_start+5.:
-                            record('route_settled', capture_s=state.stamp,x_cm=measured_x,target_cm=-5.,
+                            if not holding_confirmed:
+                                record('route_settled', capture_s=state.stamp,x_cm=measured_x,target_cm=-5.,
                                    hold_s=plan['hold_s'],reason='settling began %.4f s' % (route.hold_start-route_start))
-                            break
+                            holding_confirmed = True
+                            if plan['hold_s'] >= 3.:
+                                record('route_hold_complete', capture_s=state.stamp, x_cm=measured_x,
+                                       target_cm=-5., hold_s=plan['hold_s'])
+                                break
                     elif direct:
                         plan = direct.step(x, v, state.stamp, measured_x, output, trusted_output)
                         if plan['hold_complete'] and not holding_confirmed:
                             record('hold_confirmed', capture_s=state.stamp, x_cm=measured_x,
-                                   target_cm=0., output_ticks=trusted_output, hold_s=plan['hold_s'])
+                                   target_cm=target_cm, output_ticks=trusted_output, hold_s=plan['hold_s'])
                         holding_confirmed = plan['hold_complete']
                     else:
                         plan = legacy.step(x, v, dt, output, observed_x=state.x)
@@ -267,15 +282,15 @@ def run(board, port, stream, seconds, cancelled, profile, probe=None, polarity=-
                             break
             elif tick - state.stamp > FRESH_S:
                 phase = 'hold_missing'
-            # Only the board slews the actuator. A missed exposure preserves the
-            # most recent command until observation resumes or the SOE timeout.
-            command = int(round(max(lo, min(hi, requested))))
+            # 88 timer ticks correspond to just under 10 degrees at the servo.
+            # The board also slews its actual output between successive targets.
+            command = int(round(max(lo, command-88, min(hi, command+88, requested))))
             if target_changes[-1][1] != command:
                 target_changes.append((now(), command))
             seq = board.set_pwm_ticks(command)
             sent[seq] = command
             record('tx',seq=seq,target_ticks=command,output_ticks=output,predicted_cm=x,
-                   velocity_cm_s=v,target_cm=route.goal if route else 0.,error_cm=(route.goal if route else 0.)-x,phase=phase,
+                   velocity_cm_s=v,target_cm=route.goal if route else target_cm,error_cm=(route.goal if route else target_cm)-x,phase=phase,
                    exposure_age_ms=(tick-state.stamp)*1000,
                    output_at_exposure=trusted_output if updated else None,
                    reason=plan.get('reason') if phase not in ('hold_command','hold_missing') else phase,

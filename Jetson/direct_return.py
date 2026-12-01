@@ -1,4 +1,4 @@
-"""按新鲜曝光直接选择 PWM。x=0 对应纸尺 12 cm，速度正向为刻度增大。"""
+"""按新鲜曝光直接选择 PWM。x=0 对应配置的纸尺原点，速度正向为刻度增大。"""
 from collections import deque
 import json
 import math
@@ -16,12 +16,11 @@ def bounded(x, lo, hi):
     return min(hi, max(lo, x))
 
 
-def region(x):
+def region(x, origin_cm=12):
     """经验只覆盖已定义的纸尺区段，不把区外样本塞进端部区段。"""
-    mark = x + 12.
-    if not 7 <= mark <= 17:
+    if not -5 <= x <= 5:
         return None
-    lower = 7 + 2 * min(4, int((mark - 7) // 2))
+    lower = origin_cm - 5 + 2 * min(4, int((x + 5) // 2))
     return '%d-%d' % (lower, lower + 2)
 
 
@@ -33,14 +32,18 @@ class DirectReturn:
     调用方须在 STOP 回读确认后调用 save()，包括因失效或异常退出的试验。
     """
 
-    def __init__(self, limits, neutral, polarity, experience_path=None):
+    def __init__(self, limits, neutral, polarity, experience_path=None, target_cm=0., origin_cm=12):
         lo, hi = limits
         if (not all(isinstance(t, int) and not isinstance(t, bool) for t in (lo, neutral, hi))
                 or not lo < neutral < hi or polarity not in (-1, 1)):
             raise ValueError('invalid PWM limits or polarity')
         self.low, self.high, self.neutral, self.polarity = lo, hi, neutral, polarity
         self.path = Path(experience_path) if experience_path else None
+        self.target_cm = target_cm
+        self.origin_cm = origin_cm
         profile = dict(limits=[lo, hi], neutral=neutral, polarity=polarity)
+        if origin_cm != 12:
+            profile['origin_cm'] = origin_cm
         self.experience = dict(schema='direct-pwm-v1', profile=profile, regions={})
         if self.path and self.path.exists():
             data = json.loads(self.path.read_text(encoding='utf-8'))
@@ -53,7 +56,7 @@ class DirectReturn:
                     or data.get('profile') != profile or not isinstance(data.get('regions'), dict)):
                 raise ValueError('incompatible direct PWM experience')
             for key, records in data['regions'].items():
-                if key not in ('7-9','9-11','11-13','13-15','15-17') or not isinstance(records, list):
+                if key not in {region(x, origin_cm) for x in (-5,-3,-1,1,3)} or not isinstance(records, list):
                     raise ValueError('invalid PWM experience region')
                 for rec in records:
                     if (not isinstance(rec, dict) or rec.get('kind') not in ('start','brake','balance')
@@ -68,7 +71,7 @@ class DirectReturn:
             self.experience = data
         self.dirty = False
         self.balance = float(neutral)
-        saved = self._records(0., 'balance', 0)
+        saved = self._records(target_cm, 'balance', 0)
         if saved:
             self.balance = float(median(r['output_ticks'] for r in saved[-3:]))
         self.target = round(self.balance)
@@ -97,11 +100,11 @@ class DirectReturn:
         self.hold_start = self.hold_anchor = None
 
     def _records(self, x, kind, direction):
-        return [r for r in self.experience['regions'].get(region(x), [])
+        return [r for r in self.experience['regions'].get(region(x, self.origin_cm), [])
                 if r['kind'] == kind and r['direction'] == direction]
 
     def _remember(self, kind, direction, start_x, end_x, tick, **effect):
-        key = region(start_x)
+        key = region(start_x, self.origin_cm)
         if key is None:
             return
         records = self.experience['regions'].setdefault(key, [])
@@ -214,8 +217,9 @@ class DirectReturn:
     def _hold(self, raw, v, stamp, dt, output, echo):
         # 小位移直接用 PWM 域 PD；积分偏置只在实测低速、指令已执行时缓慢更新。
         # 输出行程和同向饱和防积分累加构成边界。保持时没有额外的人为角度上限。
-        pd = -self.polarity*(8.*raw+4.*v)
-        trim = -self.polarity*raw*dt
+        error = self.target_cm-raw
+        pd = self.polarity*(8.*error-4.*v)
+        trim = self.polarity*error*dt
         tracking = echo is not None and abs(output-self.target)<=1 and abs(echo-self.target)<=1
         proposed = self.balance+pd+trim
         winding_up = (proposed>self.high and trim>0) or (proposed<self.low and trim<0)
@@ -224,7 +228,7 @@ class DirectReturn:
         if tracking and not winding_up:
             self.balance = bounded(self.balance+trim,self.low,self.high)
         target = round(bounded(self.balance+pd,self.low,self.high))
-        if tracking and echo == target and abs(raw)<=.05:
+        if tracking and echo == target and abs(error)<=.05:
             if self.hold_anchor is None or echo != self.hold_anchor[2] or abs(raw-self.hold_anchor[1])>.025:
                 self.hold_anchor = (stamp,raw,echo)
             age = stamp-self.hold_anchor[0]
@@ -306,7 +310,9 @@ class DirectReturn:
         dt = stamp-self.last_stamp if self.previous_x is not None else 0.
         self.last_stamp = stamp
         raw = observed_x
-        direction = -sign(raw)
+        error = self.target_cm-x
+        measured_error = self.target_cm-raw
+        direction = sign(measured_error)
         speed = abs(v)
         motion = sign(v)
         self._confirm_stop(raw,v,stamp)
@@ -323,17 +329,17 @@ class DirectReturn:
         recent_travel = abs(raw-self.recent_positions[0][1])
         brake_distance = max((r['stop_distance_cm'] for r in evidence),
                              default=max(recent_travel,.35*speed))
-        near = abs(x) <= .30+brake_distance or x*raw <= 0
+        near = abs(error) <= .30+brake_distance or error*measured_error <= 0
         need_brake = speed > .30 and (near or motion != direction)
-        holding = abs(raw) <= .30 and abs(x) <= .30 and speed <= .30
+        holding = abs(measured_error) <= .30 and abs(error) <= .30 and speed <= .30
         if self.brake_dir or need_brake:
             target, phase, reason = self._brake(raw,v,stamp,self.brake_dir or motion,output,echo)
         elif holding:
             target,phase,reason = self._hold(raw,v,stamp,dt,output,echo)
-        elif abs(raw) <= .30 and speed <= .30:
+        elif abs(measured_error) <= .30 and speed <= .30:
             target, phase, reason = round(self.balance), 'move', 'ease on measured target band'
         elif (self.phase == 'move' and direction*v > .06) or (self.phase != 'breakaway' and direction*v >= .30):
-            target,phase,reason = self._move(direction,raw,v,stamp,abs(x),brake_distance,output,echo)
+            target,phase,reason = self._move(direction,raw,v,stamp,abs(error),brake_distance,output,echo)
         else:
             target,phase,reason = self._start(raw,v,stamp,direction or -motion,output,echo)
 

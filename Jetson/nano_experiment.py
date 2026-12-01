@@ -11,6 +11,7 @@ from servo_scan import make_plan, board_profile, Target, ticks_to_degrees
 def main():
     ap = argparse.ArgumentParser(description=__doc__)
     ap.add_argument('--serial', required=True)
+    ap.add_argument('--config', default='config_static_fast_c.json', help='vision config relative to Jetson/')
     sub = ap.add_subparsers(dest='experiment')
     auto = sub.add_parser('auto')
     auto.add_argument('--target-cm', type=float, default=0.)
@@ -33,6 +34,7 @@ def main():
     adaptive.add_argument('--seconds', type=float, help='operator-specified trial duration; otherwise continue holding until STOP')
     for mode in (adaptive, scan):
         mode.add_argument('--board-profile', help='PWM stroke for the flashed G3519 build')
+    adaptive.add_argument('--target-cm', type=float, default=0., help='REMOTE setpoint relative to O')
     adaptive.add_argument('--timed-route', action='store_true', help='O to +5 then -5 cm in five seconds')
     adaptive.add_argument('--probe-sign', type=int, choices=(-1, 1), help='probe one PWM direction then STOP')
     adaptive.add_argument('--polarity', type=int, choices=(-1, 1), default=-1,
@@ -41,14 +43,14 @@ def main():
     identify.add_argument('--identify-platforms', nargs='+', type=int, help='ordered absolute PWM targets with ball')
     identify.add_argument('--identify-offset', type=int, help='signed PWM offset from live neutral')
     adaptive.add_argument('--brake-ticks', type=int, help='verified opposite-side brake target')
-    adaptive.add_argument('--experience', type=Path, default=Path(__file__).with_name('roll_experience.json'),
+    adaptive.add_argument('--experience', type=Path,
                           help='measured breakaway and braking observations across runs')
     adaptive.add_argument('--model', help='explicit historical velocity-plan replay/tuning parameters (not the default controller)')
     adaptive.add_argument('--record', action='store_true', help='save timestamped experiment video')
     args = ap.parse_args()
     if args.experiment == 'adaptive' and args.timed_route:
-        if any(v is not None for v in (args.probe_sign,args.identify_offset,args.identify_platforms,args.brake_ticks,args.model,args.seconds)) or args.polarity != -1:
-            ap.error('timed route uses the glued-ruler polarity and its own deadline')
+        if any(v is not None for v in (args.probe_sign,args.identify_offset,args.identify_platforms,args.brake_ticks,args.model,args.seconds)) or args.target_cm != 0:
+            ap.error('timed route uses its own targets and deadline')
     if args.experiment in ('auto', 'adaptive'):
         if (args.experiment == 'adaptive' and args.seconds is None and
                 (args.identify_offset is not None or args.identify_platforms or args.probe_sign or args.model)):
@@ -72,6 +74,18 @@ def main():
             raise
         ap.exit(2,'G3519 0x03/0x83 protocol adapter unavailable; no device opened.\n')
 
+    config = Path(__file__).parent / args.config
+    with config.open() as stream:
+        origin_cm = json.load(stream).get('ruler_display', {}).get('center_cm', 12)
+    if args.experiment == 'adaptive':
+        if not -5 <= args.target_cm <= 5:
+            ap.error('target must be inside the verified ±5 cm range')
+        if args.target_cm and (args.model or args.probe_sign or args.identify_offset is not None or args.identify_platforms):
+            ap.error('--target-cm requires the direct setpoint controller')
+        if args.experience is None:
+            name = 'roll_experience.json' if origin_cm == 12 else 'straight_roll_experience.json'
+            args.experience = Path(__file__).with_name(name)
+
     def experiment(port, log, cancelled):
         if args.experiment in ('scan', 'adaptive'):
             profile = (board_profile(args.board_profile) if args.experiment == 'scan' and args.board_profile
@@ -94,7 +108,8 @@ def main():
                 with open(args.model) as stream:
                     model = json.load(stream)
             run(board, port, log, args.seconds, cancelled, profile, args.probe_sign, args.polarity,
-                args.identify_offset, model, args.identify_platforms, args.brake_ticks, args.experience, timed_route=args.timed_route)
+                args.identify_offset, model, args.identify_platforms, args.brake_ticks, args.experience, timed_route=args.timed_route,
+                target_cm=args.target_cm, origin_cm=origin_cm)
         else:
             board = BoardController(port.execute, port.send, (args.min_ticks,args.max_ticks))
             if args.neutral not in (None, neutral):
@@ -111,7 +126,7 @@ def main():
                        cancelled=cancelled)
 
     from main import main as vision
-    vision_args = ['--config', str(Path(__file__).with_name('config_static_fast_c.json')),
+    vision_args = ['--config', str(config.resolve()),
                    '--csv', '--serial', args.serial, '--label','host_'+args.experiment]
     if args.experiment in ('auto', 'adaptive'):
         vision_args.append('--uart-enable-valid')
