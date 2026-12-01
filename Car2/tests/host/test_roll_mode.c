@@ -480,34 +480,34 @@ static void test_remote_mode(void)
 
 static void test_manual_range(void)
 {
+    float neutral;
+
     host_time_reset();
     BallTest_AppInit();
     BallTest_SetMode(BALL_TEST_MODE_MANUAL);
+    neutral = Servo_GetNeutralAngle();
 
-    check_near(Servo_GetBeamLimit(), SERVO_BEAM_LIMIT_DEFAULT_DEG, 0.001f,
-               "MANUAL beam limit is default 5 deg");
-
+    /* MANUAL 不再使用摆杆 ±5° 限幅，直接走舵机绝对角度通道。 */
     tap_key(USER_KEY_K1);
-    check_near(Servo_GetBeamAngle(), BALL_TEST_MANUAL_STEP_DEG, 0.01f,
-               "MANUAL K1 step is 0.5 deg");
+    step_ms(50U);
+    check_near(Servo_GetServoAngle(), neutral + BALL_TEST_MANUAL_STEP_DEG,
+               0.01f, "MANUAL K1 step is 0.5 deg");
 
-    /* 连续按到上限，验证目标被限制在 +5°。 */
-    for (int i = 0; i < 40; i++) {
+    /* 连续按到舵机机械上限 170°。 */
+    for (int i = 0; i < 160; i++) {
         tap_key(USER_KEY_K1);
         step_ms(20U);
     }
-    check_near(Servo_GetBeamAngle(), SERVO_BEAM_LIMIT_DEFAULT_DEG, 0.01f,
-               "MANUAL upper limit clamps at +5 deg");
+    check_near(Servo_GetServoAngle(), SERVO_MECH_MAX_DEG, 0.1f,
+               "MANUAL reaches mechanical 170 deg");
 
-    /* 连续按到下限，验证目标被限制在 -5°。 */
-    for (int i = 0; i < 80; i++) {
+    /* 连续按到舵机机械下限 10°。 */
+    for (int i = 0; i < 360; i++) {
         tap_key(USER_KEY_K2);
         step_ms(20U);
     }
-    check_near(Servo_GetBeamAngle(), -SERVO_BEAM_LIMIT_DEFAULT_DEG, 0.01f,
-               "MANUAL lower limit clamps at -5 deg");
-    check_near(Servo_GetBeamAngleActual(), -SERVO_BEAM_LIMIT_DEFAULT_DEG, 0.1f,
-               "MANUAL actual angle reaches -5 deg");
+    check_near(Servo_GetServoAngle(), SERVO_MECH_MIN_DEG, 0.1f,
+               "MANUAL reaches mechanical 10 deg");
 }
 
 /* ===================== 0x03 控制指令 ===================== */

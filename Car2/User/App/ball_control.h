@@ -204,6 +204,16 @@ void BallControl_EnterManual(void);
 void BallControl_SetManualBeamAngle(float angle_deg);
 
 /*
+ * 手动模式下直接设置舵机绝对角度（MANUAL 零位标定专用）。
+ *
+ * 与 BallControl_SetManualBeamAngle 的区别：
+ * - 本函数绕过摆杆倾角层，只受 Servo 机械端点 10°~170° 和斜率限制；
+ * - 用于 MANUAL 全机械行程标定，不受默认 ±5° 摆杆限幅影响；
+ * - ROLL/SERVO 仍应使用摆杆倾角接口。
+ */
+void BallControl_SetManualServoAngle(float angle_deg);
+
+/*
  * 通知控制器发生故障（由应用层根据视觉链路状态或硬件自检调用）。
  *
  * 参数：

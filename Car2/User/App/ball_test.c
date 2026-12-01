@@ -654,31 +654,50 @@ static void ball_test_roll_task(void)
 /* ===================== 按键与模式 ===================== */
 
 /*
- * 手动微调摆杆倾角，单位 °。
+ * 手动微调角度。
  *
- * 受 Servo 当前摆杆限幅约束（MANUAL 默认 5°，SERVO 模式 30°），
- * 底层还有可配置的软件斜率限制（默认 180°/s）。
- * MANUAL 用 0.1° 步长逼近平衡点；SERVO 用 3° 步长做自由舵机角度测试。
+ * MANUAL：
+ * - 不设置独立的摆杆范围，直接以舵机绝对角度 10°~170° 为唯一边界；
+ * - s_manual_target_deg 表示“相对零位的舵机角度偏移”，可到约 -94°~+66°；
+ * - 走 BallControl_SetManualServoAngle()，绕过默认 ±5° 摆杆限幅。
+ *
+ * SERVO（历史）：
+ * - 仍走摆杆倾角通道，范围由 Servo 当前摆杆限幅决定（±30°）。
  */
 static void ball_test_manual_adjust(float delta_deg)
 {
-    float limit = Servo_GetBeamLimit();
     char beam_text[12];
     char servo_target_text[12];
     char servo_current_text[12];
 
-    s_manual_target_deg += delta_deg;
+    if (s_mode == BALL_TEST_MODE_MANUAL) {
+        float neutral = Servo_GetNeutralAngle();
+        float min_offset = SERVO_MECH_MIN_DEG - neutral;
+        float max_offset = SERVO_MECH_MAX_DEG - neutral;
 
-    if (s_manual_target_deg > limit) {
-        s_manual_target_deg = limit;
-    } else if (s_manual_target_deg < -limit) {
-        s_manual_target_deg = -limit;
+        s_manual_target_deg += delta_deg;
+        if (s_manual_target_deg > max_offset) {
+            s_manual_target_deg = max_offset;
+        } else if (s_manual_target_deg < min_offset) {
+            s_manual_target_deg = min_offset;
+        }
+
+        BallControl_SetManualServoAngle(neutral + s_manual_target_deg);
+    } else {
+        float limit = Servo_GetBeamLimit();
+
+        s_manual_target_deg += delta_deg;
+        if (s_manual_target_deg > limit) {
+            s_manual_target_deg = limit;
+        } else if (s_manual_target_deg < -limit) {
+            s_manual_target_deg = -limit;
+        }
+
+        BallControl_SetManualBeamAngle(s_manual_target_deg);
     }
 
-    BallControl_SetManualBeamAngle(s_manual_target_deg);
-
     /*
-     * 标定日志：同时给出“相对平衡点的倾角”和“绝对舵机角度”。
+     * 标定日志：同时给出“相对平衡点的偏移”和“绝对舵机角度”。
      * 找到摆杆水平的位置后，把这里的 servo 值写回
      * SERVO_NEUTRAL_ANGLE_DEG 即可把该位置定义为新的 0°。
      */
@@ -1488,7 +1507,8 @@ void BallTest_SetMode(ball_test_mode_t mode)
     /*
      * 各模式的摆杆倾角上限：
      * - SERVO：±30°，保留历史自由舵机调试能力；
-     * - MANUAL 及其他模式：默认 ±5°；
+     * - MANUAL：不使用摆杆限幅，直接走舵机绝对角度 10°~170°；
+     * - UART 等：默认 ±5°；
      * - ROLL 只在 K1 启动后临时放宽到 15°。
      */
     Servo_SetBeamLimit((mode == BALL_TEST_MODE_SERVO) ?

@@ -34,8 +34,6 @@
  * - 拆装舵盘、摆杆或改变配重后零位会漂移，需要重新标定并修改本宏。
  */
 #define SERVO_NEUTRAL_ANGLE_DEG         (104.0f)
-#define SERVO_MECH_MIN_DEG              (10.0f)
-#define SERVO_MECH_MAX_DEG              (170.0f)
 
 /*
  * 摆杆倾角 -> 舵机角度映射。

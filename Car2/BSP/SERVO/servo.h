@@ -46,6 +46,13 @@
 #define SERVO_BEAM_LIMIT_MAX_DEG        (35.0f)
 
 /*
+ * 舵机机械角度端点（°）。仅用于 Servo 内部和 MANUAL 绝对角度标定，
+ * 不是现场确认的 REMOTE 安全行程。
+ */
+#define SERVO_MECH_MIN_DEG              (10.0f)
+#define SERVO_MECH_MAX_DEG              (170.0f)
+
+/*
  * REMOTE 直接 PWM 执行的唯一安全行程（整数 ticks，允许正负不对称）。
  *
  * 当前采用现场实验窗口 1236~1413 ticks（中位 1324）：

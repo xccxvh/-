@@ -95,6 +95,8 @@ static ball_exit_reason_t s_exit_reason = BALL_EXIT_NONE;
 
 /* 手动模式目标倾角：由 SetManualBeamAngle 写入，由 Update 周期性重发。 */
 static float    s_manual_beam_deg = 0.0f;
+static float    s_manual_servo_deg = 0.0f;
+static bool     s_manual_servo_mode = false;
 
 /* 回中/手动保持动作的调用节流：主循环可能跑到几十 kHz，没必要每圈都重算 PWM。 */
 #define BALL_CONTROL_NEUTRAL_PERIOD_MS      (10U)
@@ -413,11 +415,18 @@ void BallControl_Update(void)
         /*
          * 手动模式也要周期性重发目标角度：
          * Servo 模块按“每次调用最多转动固定角度”做斜率限制，只调用一次
-         * SetBeamAngle 会停在半路。这里每 10 ms 重发一次，直到到达目标。
+         * 会停在半路。这里每 10 ms 重发一次，直到到达目标。
+         *
+         * MANUAL 绝对舵机角标定走 Servo_SetManualServoAngle()，只受机械
+         * 端点约束；SERVO/ROLL 仍走摆杆倾角通道和各自的摆杆限幅。
          */
         if ((uint32_t)(now - s_last_manual_ms) >= BALL_CONTROL_NEUTRAL_PERIOD_MS) {
             s_last_manual_ms = now;
-            Servo_SetBeamAngle(s_manual_beam_deg);
+            if (s_manual_servo_mode) {
+                Servo_SetManualServoAngle(s_manual_servo_deg);
+            } else {
+                Servo_SetBeamAngle(s_manual_beam_deg);
+            }
         }
         return;
     }
@@ -494,6 +503,8 @@ void BallControl_EnterManual(void)
     s_state = BALL_STATE_MANUAL;
     s_new_measurement = false;
     s_manual_beam_deg = 0.0f;
+    s_manual_servo_deg = Servo_GetNeutralAngle();
+    s_manual_servo_mode = false;
     s_beam_cmd_deg = 0.0f;
     s_last_manual_ms = system_time_get_tick_ms() - BALL_CONTROL_NEUTRAL_PERIOD_MS;
     ball_control_reset_estimator();
@@ -510,11 +521,29 @@ void BallControl_SetManualBeamAngle(float angle_deg)
     }
 
     s_manual_beam_deg = angle_deg;
+    s_manual_servo_mode = false;
     s_beam_cmd_deg = angle_deg;
 
     /* 立即执行本次调用，并让 Update 的 10 ms 保持节拍马上重新计时。 */
     s_last_manual_ms = system_time_get_tick_ms() - BALL_CONTROL_NEUTRAL_PERIOD_MS;
     Servo_SetBeamAngle(angle_deg);
+}
+
+void BallControl_SetManualServoAngle(float angle_deg)
+{
+    if (s_state != BALL_STATE_MANUAL) {
+        return;
+    }
+    if (!ball_control_float_is_finite(angle_deg)) {
+        return;
+    }
+
+    s_manual_servo_deg = angle_deg;
+    s_manual_servo_mode = true;
+    s_beam_cmd_deg = angle_deg - Servo_GetNeutralAngle();
+
+    s_last_manual_ms = system_time_get_tick_ms() - BALL_CONTROL_NEUTRAL_PERIOD_MS;
+    Servo_SetManualServoAngle(angle_deg);
 }
 
 void BallControl_NotifyFault(uint8_t fault_code)

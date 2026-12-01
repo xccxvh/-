@@ -8,7 +8,7 @@
  * 运行，也不会修改循迹代码。
  *
  * 常用模式（K1+K2 循环）：MANUAL -> REMOTE -> ROLL -> UART -> MANUAL。
- * - MANUAL：不启用 PD，手动以 0.5° 步长微调摆杆；
+ * - MANUAL：不启用 PD，以 0.5° 步长直接微调舵机绝对角度（10°~170°）；
  * - REMOTE：接收 Nano 0x02 远程 PWM 目标，K1 本地停止；
  * - ROLL：K1 启动/停止连续左右自动滚动，K2 切换 5°/10°/15° 档位；
  * - UART：接收 Jetson 0x01 厘米位置，K1 本地停止 PD。
@@ -126,10 +126,10 @@ typedef struct {
 #endif
 
 /*
- * MANUAL 模式单次按键的倾角步长（°）。
+ * MANUAL 模式单次按键的步长（°）。
  *
- * 不单独设置 MANUAL 行程，沿用 Servo 的默认摆杆限幅
- * SERVO_BEAM_LIMIT_DEFAULT_DEG（当前 ±5°）。
+ * MANUAL 不设置软件行程，只受舵机机械端点 SERVO_MECH_MIN_DEG~MAX_DEG
+ * （10°~170°）约束；K1/K2 直接改变绝对舵机角度。
  */
 #ifndef BALL_TEST_MANUAL_STEP_DEG
 #define BALL_TEST_MANUAL_STEP_DEG       (0.5f)
