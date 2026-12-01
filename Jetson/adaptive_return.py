@@ -28,7 +28,7 @@ def exposure_output(echoes, changes, stamp):
 
 
 def run(board, port, stream, seconds, cancelled, profile, probe=None, polarity=-1,
-        offset=None, model=None, platforms=None, brake_ticks=None, experience_path=None, timed_route=False, target_cm=0., origin_cm=12, route_kp=12., route_kd=15.):
+        offset=None, model=None, platforms=None, brake_ticks=None, experience_path=None, timed_route=False, target_cm=0., origin_cm=12, route_kp=12., route_kd=15., return_kd=None, return_leg=False):
     now = time.monotonic
     neutral = profile['neutral_ticks']
     lo, hi = board.confirmed_ticks
@@ -48,9 +48,12 @@ def run(board, port, stream, seconds, cancelled, profile, probe=None, polarity=-
     state = AlphaBeta()
     direct = legacy = None
     route = None
-    if timed_route:
+    if timed_route or return_leg:
         from timed_route import TimedRoute
-        route = TimedRoute(lo, neutral, hi, polarity, route_kp, route_kd)
+        route = TimedRoute(lo, neutral, hi, polarity, route_kp, route_kd, return_kd,
+                           positive_entry=4.15 if origin_cm == 13 else 4.3)
+        if return_leg:
+            route.goal = -5.
     elif offset is None:
         if model is None:
             from direct_return import DirectReturn
@@ -122,25 +125,26 @@ def run(board, port, stream, seconds, cancelled, profile, probe=None, polarity=-
         board.seq = (row['command_seq']+1) & 65535
         # For a timed run the operator can place and release at O after the
         # camera is ready. REMOTE output stays disabled throughout this wait.
-        deadline = now() + (45. if route else 4.)
+        deadline = now() + (45. if timed_route else 4.)
         while now() < deadline:
             if cancelled.is_set():
                 raise RuntimeError('vision stopped')
             if observe():
                 if offset is None and not route:
                     break
-                if state.count >= 3 and abs(state.v) < .35 and (not route or abs(measured_x) <= .30):
+                if state.count >= 3 and abs(state.v) < .35 and (not timed_route or abs(measured_x) <= .30):
                     break
             time.sleep(.002)
         else:
-            raise TimeoutError('no stationary start at O within 0.30 cm' if route else 'no reliable starting position')
+            raise TimeoutError('no stationary start at O within 0.30 cm' if timed_route else 'no reliable starting position')
         seq = board.set_pwm_ticks(neutral)
         start = now()
         while debug_after(start,start+.25)['command_seq'] != seq:
             pass
         route_start = now()
         if route:
-            record('route_start', capture_s=state.stamp, x_cm=measured_x, target_cm=5., nano_s=route_start)
+            record('route_start' if timed_route else 'return_leg_start', capture_s=state.stamp,
+                   x_cm=measured_x, target_cm=route.goal, nano_s=route_start)
         board.start_remote()
         start = due = last_ack = now()
         record('armed', target_ticks=neutral, output_ticks=neutral,reason=profile['firmware'])
@@ -203,7 +207,7 @@ def run(board, port, stream, seconds, cancelled, profile, probe=None, polarity=-
             tick = now()
             if tick-last_ack > .25:
                 raise TimeoutError('no advancing PWM echo')
-            if route and tick-route_start >= 5.:
+            if timed_route and tick-route_start >= 5.:
                 # Extend only an already-observed settling interval to confirm stability.
                 if route.hold_start is None or route.hold_start > route_start+5.:
                     record('route_deadline', target_cm=route.goal, reason='no settled endpoint by five seconds')
@@ -230,7 +234,7 @@ def run(board, port, stream, seconds, cancelled, profile, probe=None, polarity=-
                             record('route_hold_entered', capture_s=state.stamp, x_cm=measured_x, target_cm=-5.)
                         if plan['hold_s'] < 1.:
                             holding_confirmed = False
-                        if plan['hold_s'] >= 1. and route.hold_start <= route_start+5.:
+                        if plan['hold_s'] >= 1. and (return_leg or route.hold_start <= route_start+5.):
                             if not holding_confirmed:
                                 record('route_settled', capture_s=state.stamp,x_cm=measured_x,target_cm=-5.,
                                    hold_s=plan['hold_s'],reason='settling began %.4f s' % (route.hold_start-route_start))

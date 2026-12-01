@@ -1,16 +1,20 @@
 """Measured O -> +5 -> -5 cm route with configurable PWM polarity."""
 class TimedRoute:
-    def __init__(self, low, neutral, high, polarity=-1, kp=12., kd=15.):
+    def __init__(self, low, neutral, high, polarity=-1, kp=12., kd=15., return_kd=None, positive_entry=4.3):
         self.low, self.neutral, self.high = low, neutral, high
         self.polarity = polarity
         self.kp = kp
         self.kd = kd
+        self.return_kd = kd if return_kd is None else return_kd
+        self.terminal_lead = return_kd is not None
+        self.positive_entry = positive_entry
         self.goal = 5.
         self.first_hit = None
         self.hold_start = None
         self.endpoint = None
         self.bias = 0.
         self.last_stamp = None
+        self.filtered_v = None
 
     def check_endpoint(self, target, output, exposure_output, stamp, x, v):
         # Same stationary-on-applied-limit evidence as the O-point controller.
@@ -25,21 +29,28 @@ class TimedRoute:
         self.endpoint = None
         self.hold_start = None
         self.last_stamp = None
+        self.filtered_v = None
 
     def step(self, x, v, stamp, measured):
         dt = stamp-self.last_stamp if self.last_stamp is not None else 0.
         self.last_stamp = stamp
-        turned = self.goal > 0 and 4.3 <= measured <= 5.7
+        if self.filtered_v is None:
+            self.filtered_v = v
+        else:
+            self.filtered_v += dt/(.16+dt)*(v-self.filtered_v)
+        turned = self.goal > 0 and self.positive_entry <= measured <= 5.7
         if turned:
             self.first_hit = stamp
             self.goal = -5.
             self.bias = 0.
         error = self.goal-x
-        # On the shimmed track the original drive started the ball near O.
-        # Applying the larger travel gain at rest saturated the mechanical stop.
-        starting = self.goal > 0 and abs(measured) < .6 and abs(v) < .6
-        gain = min(12., self.kp) if starting else self.kp
-        effort = gain*error - self.kd*v + self.bias
+        damping = self.kd if self.goal > 0 else self.return_kd
+        feedback_v = v
+        if self.terminal_lead and self.goal < 0 and measured < -3.5:
+            # Compensate continuing acceleration while the beam is changing slope.
+            # Only PWM uses this lead; stability below uses the measured estimate.
+            feedback_v += max(-4., min(4., 1.5*(v-self.filtered_v)))
+        effort = self.kp*error - damping*feedback_v + self.bias
         if abs(v)<.4 and abs(error)>.35 and self.low < self.neutral+self.polarity*effort < self.high:
             self.bias += 3.*error*dt
         settled = self.goal < 0 and abs(measured+5.) <= 1. and abs(v)<=.35

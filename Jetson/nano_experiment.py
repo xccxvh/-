@@ -35,7 +35,9 @@ def main():
     for mode in (adaptive, scan):
         mode.add_argument('--board-profile', help='PWM stroke for the flashed G3519 build')
     adaptive.add_argument('--target-cm', type=float, default=0., help='REMOTE setpoint relative to O')
+    adaptive.add_argument('--return-leg', action='store_true', help='field-test the timed return controller alone for --seconds')
     adaptive.add_argument('--timed-route', action='store_true', help='O to +5 then -5 cm in five seconds')
+    adaptive.add_argument('--return-kd', type=float, help='optional return leg damping after the measured turnaround band')
     adaptive.add_argument('--route-kd', type=float, default=15., help='timed route damping in PWM ticks/(cm/s)')
     adaptive.add_argument('--route-kp', type=float, default=12., help='timed route position gain in PWM ticks/cm')
     adaptive.add_argument('--probe-sign', type=int, choices=(-1, 1), help='probe one PWM direction then STOP')
@@ -50,9 +52,12 @@ def main():
     adaptive.add_argument('--model', help='explicit historical velocity-plan replay/tuning parameters (not the default controller)')
     adaptive.add_argument('--record', action='store_true', help='save timestamped experiment video')
     args = ap.parse_args()
-    if args.experiment == 'adaptive' and args.timed_route:
-        if any(v is not None for v in (args.probe_sign,args.identify_offset,args.identify_platforms,args.brake_ticks,args.model,args.seconds)) or args.target_cm != 0:
-            ap.error('timed route uses its own targets and deadline')
+    if args.experiment == 'adaptive' and (args.timed_route or args.return_leg):
+        if args.timed_route == args.return_leg or args.return_leg != (args.seconds is not None):
+            ap.error('choose --timed-route alone or --return-leg with --seconds')
+        if args.target_cm != 0 or any(v is not None for v in (
+                args.probe_sign, args.identify_offset, args.identify_platforms, args.brake_ticks, args.model)):
+            ap.error('route modes use their own targets')
     if args.experiment in ('auto', 'adaptive'):
         if (args.experiment == 'adaptive' and args.seconds is None and
                 (args.identify_offset is not None or args.identify_platforms or args.probe_sign or args.model)):
@@ -80,9 +85,12 @@ def main():
     with config.open() as stream:
         origin_cm = json.load(stream).get('ruler_display', {}).get('center_cm', 12)
     if args.experiment == 'adaptive':
-        if (not all(math.isfinite(g) and g > 0 for g in (args.route_kp, args.route_kd))
-                or (not args.timed_route and (args.route_kp, args.route_kd) != (12., 15.))):
-            ap.error('route gains must be positive, finite and specific to --timed-route')
+        if args.timed_route or args.return_leg:
+            gains = (args.route_kp, args.route_kd) if args.return_kd is None else (args.route_kp, args.route_kd, args.return_kd)
+            if not all(math.isfinite(g) and g > 0 for g in gains):
+                ap.error('route gains must be positive and finite')
+        elif (args.route_kp, args.route_kd, args.return_kd) != (12., 15., None):
+            ap.error('route gains require --timed-route or --return-leg')
         if not -5 <= args.target_cm <= 5:
             ap.error('target must be inside the verified ±5 cm range')
         if args.target_cm and (args.model or args.probe_sign or args.identify_offset is not None or args.identify_platforms):
@@ -114,7 +122,7 @@ def main():
                     model = json.load(stream)
             run(board, port, log, args.seconds, cancelled, profile, args.probe_sign, args.polarity,
                 args.identify_offset, model, args.identify_platforms, args.brake_ticks, args.experience, timed_route=args.timed_route,
-                target_cm=args.target_cm, origin_cm=origin_cm, route_kp=args.route_kp, route_kd=args.route_kd)
+                target_cm=args.target_cm, origin_cm=origin_cm, route_kp=args.route_kp, route_kd=args.route_kd, return_kd=args.return_kd, return_leg=args.return_leg)
         else:
             board = BoardController(port.execute, port.send, (args.min_ticks,args.max_ticks))
             if args.neutral not in (None, neutral):
