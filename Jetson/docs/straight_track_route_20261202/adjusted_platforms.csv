@@ -1,0 +1,13 @@
+trial,armed,time_origin,vision_observed,vision_admitted,first_x_cm,last_x_cm,min_x_cm,max_x_cm,track_frames,track_no_circle,track_reference_and_identity_valid,confirmed_target_ticks,matching_rx_count,first_matching_rx_s,last_matching_rx_s,matching_rx_span_s,trial_pwm_tx_count,trial_roll_onset,stop_reason,stop_requested_s,stop_confirmed_s,stop_ticks,drive_ticks_at_onset,command_to_onset_soe_s,onset_v_cm_s,brake_ticks,v_at_brake_cmd_cm_s,brake_cmd_to_final_soe_s,brake_to_final_delta_x_cm,final_v_cm_s
+adjust_left,1,armed,390,390,0.2355,0.1476,0.0869,0.24,406,0,406,1348,26,0.1959,2.7021,2.5062,657,0,stationary on confirmed plateau,13.1402,13.2942,1324,,,,,,,,
+adjust_left,1,armed,390,390,0.2355,0.1476,0.0869,0.24,406,0,406,1360,26,2.7953,5.2983,2.503,657,0,stationary on confirmed plateau,13.1402,13.2942,1324,,,,,,,,
+adjust_left,1,armed,390,390,0.2355,0.1476,0.0869,0.24,406,0,406,1376,26,5.3944,7.8981,2.5037,657,0,stationary on confirmed plateau,13.1402,13.2942,1324,,,,,,,,
+adjust_left,1,armed,390,390,0.2355,0.1476,0.0869,0.24,406,0,406,1392,26,7.9986,10.499,2.5005,657,0,stationary on confirmed plateau,13.1402,13.2942,1324,,,,,,,,
+adjust_left,1,armed,390,390,0.2355,0.1476,0.0869,0.24,406,0,406,1412,26,10.5945,13.0942,2.4997,657,0,stationary on confirmed plateau,13.1402,13.2942,1324,,,,,,,,
+adjust_right,0,first_observed_soe,59,0,,,,,60,60,60,,0,,,,0,0,no reliable starting position,4.021,4.0344,1324,,,,,,,,
+adjust_right_brake1412,1,armed,39,39,0.1359,2.0821,0.0976,2.1522,54,0,54,1300,6,0.1977,0.6958,0.4981,71,1,brake deadline,1.4205,1.4971,1324,1300,0.5293,1.3122,1412,2.1427,0.5941,1.3518,0.8102
+adjust_right_brake1412,1,armed,39,39,0.1359,2.0821,0.0976,2.1522,54,0,54,1412,7,0.7991,1.3967,0.5976,71,1,brake deadline,1.4205,1.4971,1324,1300,0.5293,1.3122,1412,2.1427,0.5941,1.3518,0.8102
+adjust_right_retry,1,armed,192,191,0.1651,3.4179,0.097,3.4179,205,0,204,1300,26,0.1967,2.6938,2.4971,326,1,brake deadline,6.5205,6.5945,1324,1276,0.3868,1.5125,1360,2.2179,0.6344,2.7448,4.7345
+adjust_right_retry,1,armed,192,191,0.1651,3.4179,0.097,3.4179,205,0,204,1288,26,2.7942,5.2958,2.5016,326,1,brake deadline,6.5205,6.5945,1324,1276,0.3868,1.5125,1360,2.2179,0.6344,2.7448,4.7345
+adjust_right_retry,1,armed,192,191,0.1651,3.4179,0.097,3.4179,205,0,204,1276,5,5.3976,5.7948,0.3972,326,1,brake deadline,6.5205,6.5945,1324,1276,0.3868,1.5125,1360,2.2179,0.6344,2.7448,4.7345
+adjust_right_retry,1,armed,192,191,0.1651,3.4179,0.097,3.4179,205,0,204,1360,7,5.8943,6.4948,0.6005,326,1,brake deadline,6.5205,6.5945,1324,1276,0.3868,1.5125,1360,2.2179,0.6344,2.7448,4.7345
