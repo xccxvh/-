@@ -1,0 +1,10 @@
+event,exposure_s,measured_x_cm,estimated_v_cm_s,last_tx_ticks,last_rx_ticks,last_rx_s
+outbound_band,1.4343,4.2307,3.9152,1410,1410,1.4254
+rightmost,1.6343,4.4923,1.6158,1412,1412,1.622
+leftward_0.5cm,1.9023,3.9678,-1.8752,1412,1412,1.8237
+negative_band,3.4464,-4.1335,-5.44,1269,1266,3.4214
+leftmost,3.7144,-4.7942,-2.2404,1303,1301,3.6233
+first_in_band_slow,3.8503,-4.721,-0.1504,1315,1308,3.821
+first_v_nonnegative_in_band,3.8823,-4.6765,0.2869,1321,1308,3.821
+leaves_negative_band,4.2544,-3.9403,2.4994,1375,1373,4.2215
+last_accepted,4.9223,-3.008,0.1555,1383,1383,4.9216

@@ -1,0 +1,5 @@
+trial,movement,target_and_reported_ticks,fit_start_s,fit_end_s,exposures,x0_cm,x1_cm,v0_cm_s,v1_cm_s,fitted_accel_cm_s2,fit_rmse_cm
+charged_d26_r14,right,1236,0.2264,0.4944,9,0.3178,0.7057,0.5338,1.7371,7.5466,0.0246
+charged_d26_r14,left,1412,1.8023,2.6103,25,4.1876,1.1801,-0.9808,-5.5165,-6.0834,0.0223
+charged_k26_01,right,1236,0.4196,0.6916,9,0.3036,0.673,1.0923,1.6415,8.3525,0.0164
+charged_right_stick,left,1412,0.5519,0.7879,8,4.5112,4.0683,-0.4778,-2.0052,-7.7347,0.0128

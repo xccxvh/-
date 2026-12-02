@@ -1,0 +1,7 @@
+trial,intended_direction,x_at_command_cm,ruler_at_command_cm,target_ticks,confirmed_ticks,first_matching_rx_after_command_s,span_matching_rx_s,onset_exposure_after_command_s,onset_v_cm_s,outcome
+charged_reverse_probe,left,4.0597,17.0597,1412,1412,0.0953,0.4004,0.4171,-1.2372,roll_onset
+charged_right_stick,left,4.5256,17.5256,1412,1412,0.0948,0.6006,0.6554,-1.7728,roll_onset
+powered_reverse_limit,left,0.0609,13.0609,1412,1412,0.0778,2.5002,,,no_motion
+right_reverse_limit,left,4.7292,17.7292,1412,1412,0.076,3.2988,,,no_motion
+charged_k26_01,right,0.2101,13.2101,1236,1236,0.0351,0.3995,0.258,1.2927,route displacement proxy
+charged_d26_r14,right,0.2394,13.2394,1236,1236,0.1164,0.3008,0.3568,1.1479,route displacement proxy
