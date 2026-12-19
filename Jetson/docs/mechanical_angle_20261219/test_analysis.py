@@ -114,3 +114,19 @@ class AngleTest(unittest.TestCase):
             self.assertIsNone(rows[3]['angle_deg'])
             self.assertEqual(rows[4]['status'], 'unchecked')
             self.assertTrue(all(v is None for g, k, v in a.metrics(rows)))
+
+    def test_shared_neutral_rejects_mismatched_heights(self):
+        # 同一回读只应绑定一份读数。若另测了 B 起点，需有独立扫描记录。
+        from pathlib import Path
+        from tempfile import TemporaryDirectory
+        with TemporaryDirectory() as d:
+            path = Path(d)
+            (path/'manual.csv').write_text('lcd_ticks,D_mm,hL_mm,hR_mm,division_mm,fixed_right_mm\n'
+                                           '1351,266,118,105,1,105\n')
+            (path/'heights.csv').write_text('group,index,ticks,left_mm,right_mm\n'
+                'A,0,1324,118,\nA,1,1280,123,\nA,2,1236,126,\nA,3,1280,124,\nA,4,1324,122,\n'
+                'B,0,1324,119,\nB,1,1368,119,\nB,2,1412,116,\nB,3,1368,117,\nB,4,1324,121,\n')
+            (path/'scan_map.csv').write_text('side,group,start,count,trial\n'
+                                              'left,A,2,3,last\nleft,B,1,4,next\n')
+            with self.assertRaises(ValueError):
+                a.analyze(path)

@@ -134,6 +134,12 @@ def analyze(folder):
         add(g, i, tick, approach, left, right, l[0], r[0], status)
         result[-1].update(left_trial=l[2], right_trial=r[2])
     result[0].update(left_trial='manual', right_trial='manual')
+    # 两组共用同一中位回读时，两行必须来自同一次读尺，避免混入其他次的高度。
+    for side in ('left', 'right'):
+        end, start = result[5], result[6]
+        trial, height = side + '_trial', side + '_mm'
+        if end[trial] and end[trial] == start[trial] and end[height] != start[height]:
+            raise ValueError('共用中位的两次记录高度不一致')
     return result, logs
 
 
