@@ -1,0 +1,12 @@
+group,index,ticks,approach,left_mm,right_mm,D_mm,division_mm,left_output_ticks,right_output_ticks,angle_deg,low_deg,high_deg,status,left_trial,right_trial
+manual,,1351,unknown,118.0,105.0,266.0,1.0,,,2.797943,2.578181,3.018451,lcd,manual,manual
+A,0,1324,start,118.0,105.0,266.0,1.0,1324,,2.797943,2.578181,3.018451,fixed_right,left_A_3,
+A,1,1280,down,123.0,105.0,266.0,1.0,1280,,3.871256,3.649945,4.093285,fixed_right,left_A_3,
+A,2,1236,down,126.0,105.0,266.0,1.0,1236,,4.513988,4.291826,4.736851,fixed_right,left_A_4,
+A,3,1280,up,124.0,105.0,266.0,1.0,1280,,4.085617,3.864015,4.30793,fixed_right,left_A_4,
+A,4,1324,up,122.0,105.0,266.0,1.0,1324,,3.656787,3.435773,3.878525,fixed_right,left_A_4,
+B,0,1324,start,122.0,105.0,266.0,1.0,1324,,3.656787,3.435773,3.878525,fixed_right,left_A_4,
+B,1,1368,up,119.0,105.0,266.0,1.0,1368,,3.012788,2.792702,3.233612,fixed_right,left_B,
+B,2,1412,up,116.0,105.0,266.0,1.0,1412,,2.368025,2.148927,2.587879,fixed_right,left_B,
+B,3,1368,down,117.0,105.0,266.0,1.0,1368,,2.583021,2.363587,2.803204,fixed_right,left_B,
+B,4,1324,down,121.0,105.0,266.0,1.0,1324,,3.442215,3.221504,3.663655,fixed_right,left_B,

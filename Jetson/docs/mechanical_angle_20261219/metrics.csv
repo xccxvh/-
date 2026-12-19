@@ -1,0 +1,17 @@
+group,metric,value
+A,out_deg_per_tick,-0.024393
+A,back_deg_per_tick,-0.009746
+A,hysteresis_deg,0.214361
+A,center_drift_deg,0.858844
+A,zero_ticks_0_1,
+A,zero_ticks_1_2,
+A,zero_ticks_2_3,
+A,zero_ticks_3_4,
+B,out_deg_per_tick,-0.014636
+B,back_deg_per_tick,-0.019527
+B,hysteresis_deg,-0.429767
+B,center_drift_deg,-0.214572
+B,zero_ticks_0_1,
+B,zero_ticks_1_2,
+B,zero_ticks_2_3,
+B,zero_ticks_3_4,

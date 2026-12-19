@@ -1,0 +1,6 @@
+trial,file,tx_count,max_tx_gap_ms,telemetry,auto_frames,fault_frames,abort,stop_requested_s,stop_confirmed_s,final_enabled,final_output_ticks,status
+left_A,experiment_host_scan_20260324_154813,0,,2,0,0,expected stopped board at neutral before scan,0.000174,0.099101,0,1324,aborted_confirmed
+left_A_2,experiment_host_scan_20260324_154832,300,53.118438,153,0,0,,15.002093,15.099404,0,1324,confirmed
+left_A_3,experiment_host_scan_20260324_155122,1843,326.443698,939,0,0,REMOTE stopped or refused target: result=2,93.593799,93.6931,0,1324,aborted_confirmed
+left_A_4,experiment_host_scan_20260324_155507,3555,61.437604,1803,0,0,,180.000609,180.087984,0,1324,confirmed
+left_B,experiment_host_scan_20260324_155840,4740,54.441875,2403,0,0,,240.000761,240.082645,0,1324,confirmed
